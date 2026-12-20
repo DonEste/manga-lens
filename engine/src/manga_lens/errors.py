@@ -24,3 +24,7 @@ class StageError(MangaLensError):
 
 class TranslatorUnavailable(MangaLensError):
     """The translation backend could not answer (crashed, unreachable, out of time). The page must not be cached."""
+
+
+class WarmUpError(MangaLensError):
+    """The engine loaded but could not process its test page, so it would fail on every real one."""

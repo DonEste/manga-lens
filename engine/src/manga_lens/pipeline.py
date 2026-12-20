@@ -26,7 +26,7 @@ from scipy import ndimage as ndi
 
 from . import fingerprint as _fingerprint
 from .config import PipelineSettings
-from .errors import StageError
+from .errors import StageError, TranslatorUnavailable, WarmUpError
 from .types import Block, Cancelled, Context, Detector, Eraser, Reader, Translator, Typesetter
 
 log = logging.getLogger("manga_lens.pipeline")
@@ -95,13 +95,19 @@ class Pipeline:
         return "ml-" + h.hexdigest()[:16]
 
     def _warm_up(self) -> None:
+        """Process a dummy page. If that fails every real page would fail too, so the engine must not say it is ready."""
         page = np.full((1170, 830, 3), 255, np.uint8)
         page[300:420, 400:460] = 0
         try:
             self.process(page, Context(), lambda: False)
             self.translator.translate(["あ"], Context())
-        except Exception:
-            log.warning("warm-up failed")
+        except TranslatorUnavailable as e:           # its server is restarted on the next page
+            log.warning("the translator did not answer during warm-up: %s", e)
+        except Exception as e:
+            log.debug("warm-up failed", exc_info=True)
+            reason = (str(e).splitlines() or [""])[0]
+            raise WarmUpError(f"the test page failed ({type(e).__name__}: {reason}). Restart the computer and try "
+                              "again; if it keeps failing, run `manga-lens doctor --verify`.") from e
 
     # ------------------------------------------------------------------ one page
     def process(self, image: np.ndarray, context: Context,
