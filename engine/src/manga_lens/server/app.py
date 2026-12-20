@@ -10,6 +10,7 @@ from collections.abc import Callable
 
 import numpy as np
 
+from ..errors import MangaLensError
 from ..types import Context, Engine
 from .cache import DiskCache
 from .glossary import GlossaryStore
@@ -105,8 +106,11 @@ class Server:
         try:
             engine = self._factory()
             _ = engine.version
-        except Exception:
-            log.error("the engine failed to load", exc_info=True)
+        except Exception as e:
+            if isinstance(e, MangaLensError):        # its message already tells the user what to do
+                log.error("the engine failed to load: %s", e)
+            else:
+                log.error("the engine failed to load", exc_info=True)
             with self._state_lock:
                 self._state = "error"
             self._ready.set()

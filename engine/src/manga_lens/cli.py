@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import logging
 import signal
 import sys
@@ -73,8 +74,14 @@ def cmd_serve(a: argparse.Namespace) -> int:
         def factory():
             return pipeline.load()
 
-    srv = create_server(factory, token, cache_dir=a.cache_dir, cache_limit=a.cache_limit_mb * 1024 * 1024,
-                        port=a.port, max_pending=a.max_pending)
+    try:
+        srv = create_server(factory, token, cache_dir=a.cache_dir, cache_limit=a.cache_limit_mb * 1024 * 1024,
+                            port=a.port, max_pending=a.max_pending)
+    except OSError as e:
+        if e.errno not in (errno.EADDRINUSE, errno.EACCES):
+            raise
+        raise MangaLensError(f"port {a.port} is already in use. Is manga-lens running in another window? "
+                             "Close it first, or choose another port with --port.") from e
     if a.extension_dir:
         write_local_json(Path(a.extension_dir), srv.port, token)
     srv.start()
@@ -89,12 +96,13 @@ def cmd_serve(a: argparse.Namespace) -> int:
             except (ValueError, OSError):
                 pass
     try:
-        while not stop.wait(0.5):
+        while not stop.wait(0.5) and srv.status != "error":      # a failed engine must not keep the port
             pass
     finally:
+        failed = srv.status == "error"
         srv.stop()
         print("Server stopped.", flush=True)
-    return 0
+    return 1 if failed else 0
 
 
 # ---------------------------------------------------------------- setup

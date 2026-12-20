@@ -1,6 +1,7 @@
 """Resource limits of the HTTP server: concurrent connections and the memory held by uploaded images."""
 from __future__ import annotations
 
+import os
 import socket
 import threading
 from http.server import ThreadingHTTPServer
@@ -35,10 +36,18 @@ class BoundedHTTPServer(ThreadingHTTPServer):
 
     daemon_threads = True
     request_queue_size = 128
+    # On Windows SO_REUSEADDR lets two servers share a port, and requests may reach the wrong one.
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, address, handler, max_connections: int = 48) -> None:
         self._slots = threading.BoundedSemaphore(max_connections)
         super().__init__(address, handler)
+
+    def server_bind(self) -> None:
+        exclusive = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)      # only exists on Windows
+        if exclusive is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        super().server_bind()
 
     def process_request(self, request, client_address) -> None:
         if not self._slots.acquire(blocking=False):
