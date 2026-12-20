@@ -22,7 +22,7 @@ repo = "IndexTeam/Index-Translate-2B-GGUF"
 revision = "3a0eca6ce931d88d00614d427ab3ed8ff0743902"
 license = "Apache-2.0"
 files = [
-  { name = "Index-Translate-2B.Q4_K_M.gguf", size = 1312164352, sha256 = "19db998a85784a4e7664098f59c9088e075ba3ba2c9e9d65cc8d2444c320ae81" },
+  { name = "Index-Translate-2B.Q4_K_M.gguf", size = 1312164352, sha256 = "044b313d29342bd3b2c77cbb64023ca0d209bd9b3247763f9d162767ef2d746a" },
 ]
 
 [models."hayai-ocr-v2.7"]
