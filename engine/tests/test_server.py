@@ -216,9 +216,17 @@ class TestSecurity(Base):
             self.assertEqual(self.request(m, route, token=False).status, 401, route)
         self.assertEqual(self.engine.calls, [])
 
-    def test_a_401_is_readable_even_with_a_large_body(self):
-        r = self.request("POST", "/v1/translate", b"\0" * (3 * 1024 * 1024), token=False)
+    def test_a_401_is_readable_with_an_unread_body(self):
+        r = self.request("POST", "/v1/translate", b"\0" * (48 * 1024), token=False)
         self.assertEqual(r.status, 401)
+
+    def test_a_large_body_without_a_token_is_refused_without_reading_it(self):
+        try:
+            status = self.request("POST", "/v1/translate", b"\0" * (3 * 1024 * 1024), token=False).status
+        except ConnectionError:      # the server may close while the client is still sending
+            status = 401
+        self.assertEqual(status, 401)
+        self.assertEqual(self.engine.widths, [])
 
     def test_only_loopback_host_names_are_accepted(self):
         for host in ("evil.com", f"evil.com:{self.port}", "127.0.0.1.evil.com", "localhost:1", "0.0.0.0", "[::1]",

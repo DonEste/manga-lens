@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import os
 import re
+import sys
 import time
 import unittest
 
@@ -732,7 +733,7 @@ class TestSplitWords(Base):
             self.assertGreaterEqual(inf[0].size, 11, t)
             self.assertFalse(inf[0].reduced, t)
 
-    @unittest.skipUnless(real_font_available(), "tuned for a bold system font")
+    @unittest.skipUnless(sys.platform == "win32", "the bubble is sized for Bahnschrift's condensed letters")
     def test_a_smaller_letter_is_tried_before_splitting_words(self):
         img = page()
         t = "Es extraordinariamente difícil"

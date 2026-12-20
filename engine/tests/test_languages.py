@@ -5,8 +5,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import numpy as np
-
 from manga_lens import languages
 from manga_lens.config import load_config, parse_config
 from manga_lens.errors import ConfigError

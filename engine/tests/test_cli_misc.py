@@ -76,8 +76,9 @@ class TestDoctor(unittest.TestCase):
 
     def test_a_missing_llama_server_is_reported_by_the_translator_hook(self):
         from manga_lens.factory import build_pipeline
-        with mock.patch("manga_lens.runtime.llama_server.find_llama_server", return_value=None), \
-                mock.patch.dict(os.environ, {"MANGA_LENS_LLAMA_SERVER": ""}):
+        home = tempfile.TemporaryDirectory()         # a machine where nothing was installed
+        self.addCleanup(home.cleanup)
+        with mock.patch.dict(os.environ, {"MANGA_LENS_LLAMA_SERVER": "", "MANGA_LENS_HOME": home.name, "PATH": ""}):
             pipeline = build_pipeline(load_config())
             self.addCleanup(pipeline.close)
             self.assertEqual(pipeline.translator.missing_runtime, "llama-cpp")
