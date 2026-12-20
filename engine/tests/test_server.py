@@ -497,9 +497,12 @@ class TestQueueInServer(Base):
 
     def test_priority_upgrade_without_a_duplicate_job(self):
         h0, r0 = self.occupy(21)
-        hb1, rb1 = self.launch(w=22, prio=1, id="b1"); self.pending(1)
-        hd, rd = self.launch(w=24, prio=1, id="d"); self.pending(2)
-        hb2, rb2 = self.launch(w=22, prio=0, id="b2"); self.active(4)
+        hb1, rb1 = self.launch(w=22, prio=1, id="b1")
+        self.pending(1)
+        hd, rd = self.launch(w=24, prio=1, id="d")
+        self.pending(2)
+        hb2, rb2 = self.launch(w=22, prio=0, id="b2")
+        self.active(4)
         self.pending(2)
         self.engine.open_gate(21)
         for h in (h0, hb1, hd, hb2):
@@ -545,7 +548,8 @@ class TestQueueInServer(Base):
 
     def test_cancelling_a_running_request(self):
         h, r = self.occupy(21, id="running")
-        h2, r2 = self.launch(w=22, id="next"); self.pending(1)
+        h2, r2 = self.launch(w=22, id="next")
+        self.pending(1)
         self.assertEqual(self.request("POST", "/v1/cancel?id=running").status, 200)
         h.join(T)
         self.assertEqual(r["resp"].status, 409)
@@ -695,7 +699,8 @@ class TestContext(Base):
         h2, r2 = self.launch(w=12, session="s1", page=2)
         self.pending(1)
         self.engine.open_gate(11)
-        h.join(T); h2.join(T)
+        h.join(T)
+        h2.join(T)
         self.assertEqual(self.ctx_of(2), self.pages(1))
 
     def test_a_cache_hit_also_feeds_the_context(self):

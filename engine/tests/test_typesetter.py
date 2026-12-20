@@ -585,7 +585,7 @@ class TestMarginAndPlacement(Base):
     def test_margin_grows_with_the_letter_size(self):
 
         img = page()
-        m1, m2 = [], []
+        m1 = []
         for a, bb in ((70, 90), (110, 150), (190, 250)):
             b = ellipse_block(830, 1170, 415, 585, a, bb, "Hola")
             out, inf = self.check_margin(img, [b], f"{a}x{bb}")
@@ -801,7 +801,7 @@ class TestTime(Base):
     def test_the_first_call_of_a_new_instance_works(self):
         W, H = 830, 1170
         img = page(W, H)
-        bl = [ellipse_block(W, H, 140 + (k % 3) * 275, 110 + (k // 3) * 190, 105, 80, "Seguro que se alegró mucho %d" % k)
+        bl = [ellipse_block(W, H, 140 + (k % 3) * 275, 110 + (k // 3) * 190, 105, 80, f"Seguro que se alegró mucho {k}")
               for k in range(17)]
         t0 = time.perf_counter()
         result = ClassicTypesetter(real_font_config()).compose(img, bl)

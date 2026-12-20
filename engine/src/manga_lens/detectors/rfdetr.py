@@ -12,7 +12,8 @@ from .. import fingerprint as _fp
 from .. import paths
 from ..registry import BuildContext, resolve_path
 from ..types import Block, Box, Detection
-from . import geometry, glyphs, reading_order as _ro
+from . import geometry, glyphs
+from . import reading_order as _ro
 from .geometry import area, intersection, iou, nested
 from .glyphs import RawDetection, build_text_mask, crop_to, mask_inter, refine_glyphs
 from .reading_order import reading_order

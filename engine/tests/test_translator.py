@@ -14,7 +14,6 @@ from manga_lens.translators.llama_json import LlamaJsonTranslator, keys_for
 from manga_lens.translators.prompts import PromptVariant, instruction_for
 from manga_lens.types import Cancelled, Context
 
-
 BASE_INSTRUCTION = instruction_for("base", "Spanish")
 postprocess = SPANISH.postprocess
 

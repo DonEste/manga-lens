@@ -88,7 +88,7 @@ class Pipeline:
         """Changes whenever any stage's fingerprint, the pipeline settings or this file change."""
         h = hashlib.sha256()
         for name, stage in self.stages.items():
-            h.update(f"{name}={stage.fingerprint}\n".encode("utf-8"))
+            h.update(f"{name}={stage.fingerprint}\n".encode())
         s = self.settings
         h.update(repr((s.overlap, s.halo_dilation)).encode("utf-8"))
         h.update(_fingerprint.fingerprint("pipeline", sys.modules[__name__]).encode("utf-8"))

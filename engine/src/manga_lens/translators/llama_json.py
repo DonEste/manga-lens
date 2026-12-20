@@ -22,6 +22,7 @@ from ..types import FAIL, OK, Cancelled, Check, Context
 from . import prompts, text
 from .prompts import GLOSSARY_HEADER, TEMPLATES, PromptVariant, instruction_for
 from .text import RE_CJK, clean_input, estimate_tokens, is_translatable, normalize, similarity
+
 log = logging.getLogger("manga_lens.translator")
 TOO_LONG = "too_long"        # the prompt did not fit the model's context window
 
@@ -149,9 +150,9 @@ class LlamaJsonTranslator:
             if output is not None:
                 bad = self._bad(source, output, previous, previous_source, pairs)
                 suspicious |= {output[index].strip() for index in bad if len(output[index].strip()) >= 8}
-                for index, text in enumerate(output):
+                for index, candidate in enumerate(output):
                     if accepted[index] is None and index not in bad:
-                        accepted[index] = text
+                        accepted[index] = candidate
             if all(choice is not None for choice in accepted):
                 break
 

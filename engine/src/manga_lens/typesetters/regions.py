@@ -355,7 +355,7 @@ def _expanded_rect(i, boxes, W, H, level=0, obstacles=None):
         if not options:
             continue
 
-        def loss(op):
+        def loss(op, X0=X0, Y0=Y0, X1=X1, Y1=Y1):
             k, v = op
             if k == "x0":
                 return (v - X0) * (Y1 - Y0)

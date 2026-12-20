@@ -179,11 +179,9 @@ class TestPipeline(unittest.TestCase):
         for cut_at in ("detect", "read", "erase", "compose"):
             with self.subTest(cut_at=cut_at):
                 m, ev = engine()
-                cancel = lambda: cut_at in ev if cut_at != "erase" else "translate" in ev and "erase" in ev  # noqa: E731
-                if cut_at == "compose":
-                    cancel = lambda: "erase" in ev and "translate" in ev  # noqa: E731
+                needed = {cut_at} if cut_at in ("detect", "read") else {"erase", "translate"}
                 with self.assertRaises(Cancelled):
-                    m.process(image(), Context(), cancel)
+                    m.process(image(), Context(), lambda needed=needed, ev=ev: needed <= set(ev))
                 self.assertNotIn("compose", ev)
                 m.close()
 

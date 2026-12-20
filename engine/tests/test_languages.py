@@ -18,7 +18,8 @@ from manga_lens.translators.prompts import PromptVariant, instruction_for
 from manga_lens.types import Block, Box, Context
 
 from .helpers import blank_page
-from .test_translator import Base as TranslatorBase, E, FakeLlama
+from .test_translator import Base as TranslatorBase
+from .test_translator import FakeLlama
 
 # The Spanish prompts exactly as they were before languages existed.
 SPANISH_BASE = (

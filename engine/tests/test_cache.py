@@ -90,7 +90,8 @@ class TestCache(unittest.TestCase):
         path = self.dir / f"{key(1)}.webp"
         path.write_bytes(path.read_bytes()[:-10])
         path = self.dir / f"{key(2)}.webp"
-        data = bytearray(path.read_bytes()); data[-1] ^= 0xFF
+        data = bytearray(path.read_bytes())
+        data[-1] ^= 0xFF
         path.write_bytes(bytes(data))
         (self.dir / f"{key(3)}.webp").unlink()
         for i in (1, 2, 3):

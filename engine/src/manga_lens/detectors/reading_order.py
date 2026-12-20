@@ -94,7 +94,7 @@ def reading_order(text_boxes: list[tuple], panel_boxes: list[tuple]) -> list[int
             if s >= 0.25 and (s > bs or (s == bs and best is not None and area(p) < area(P[best]))):
                 best, bs = j, s
         if best is None and P:
-            def gap(p):
+            def gap(p, b=b):
                 dx = max(p[0] - b[2], b[0] - p[2], 0.0)
                 dy = max(p[1] - b[3], b[1] - p[3], 0.0)
                 return math.hypot(dx, dy)
