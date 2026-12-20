@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "manga-lens"
+dynamic = ["version"]
+description = "Local manga page translator: detect, read, translate, erase and typeset, all on your own machine."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=11",
+    "scipy>=1.11",
+    "fonttools>=4.50",
+]
+
+[project.optional-dependencies]
+models = [
+    "torch>=2.4",
+    "torchvision>=0.19",
+    "transformers>=5.27,<6",
+    "safetensors>=0.8",
+    "rfdetr>=1.13.2,<2",
+]
+dev = [
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[project.scripts]
+manga-lens = "manga_lens.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "manga_lens.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+manga_lens = ["models.toml", "default_config.toml", "vendor/VENDORED.md", "vendor/hayai/*", "vendor/hayai/.gitattributes"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["gpu: needs a CUDA GPU and the downloaded models (run with --gpu)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["src/manga_lens/vendor"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# E501: long lines are not worth wrapping by hand; B905: zip() is used on sequences known to have equal length.
+ignore = ["E501", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["manga_lens", "tests"]

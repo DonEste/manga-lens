@@ -1,0 +1,55 @@
+# Default configuration. Copy to ~/.manga-lens/config.toml (or pass --config) and edit what you need.
+# Every stage table selects an adapter (and a model from models.toml where the adapter needs one);
+# all other keys are options of that adapter. An adapter may also be given as "package.module:Factory".
+
+target_language = "es"     # translation language; one module per language in manga_lens/languages/
+
+[pipeline]
+overlap = true            # erase text on the GPU while the translator works
+halo_dilation = 4         # px around an untranslated block restored to its original pixels
+warmup = true             # process a dummy page once at start so the first real page is fast
+vram_limit_mib = 2400     # cap for torch memory (detector + reader + eraser); 0 = no cap
+
+[detector]
+adapter = "rfdetr"
+model = "koharu-layout-highres"
+device = "cuda"
+precision = "fp16"        # fp16 or fp32 (fp16 only applies on CUDA)
+include_onomatopoeia = false
+dilation = 2              # px added around glyphs in the erase mask
+
+[reader]
+adapter = "hayai"
+model = "hayai-ocr-v2.7"
+device = "cuda"
+precision = "fp16"
+batch = 16
+max_tokens = 128
+rescale = false
+margin = 0.06             # crop margin around each block, as a fraction of its short side
+
+[translator]
+adapter = "llama-json"
+model = "index-translate-2b"
+prompt = "base"           # "base", "natural", or set `instruction = "..."` yourself
+context_pages = 0         # earlier pages of the session shown to the model; 0 disables context
+context_size = 6144       # llama-server context window in tokens
+gpu_layers = 99
+device = "auto"           # llama.cpp device name (e.g. "Vulkan0"); "auto" picks the NVIDIA GPU
+
+[eraser]
+adapter = "lama"
+model = "lama-manga"
+device = "cuda"
+precision = "bf16"        # bf16 or fp32 (fp16 overflows in LaMa's FFC blocks)
+context = 96              # px of surrounding image given to LaMa
+max_side = 1024
+use_flat = true           # fill plain backgrounds without the model
+
+[typesetter]
+adapter = "classic"
+# Font lookup: `font` (path) -> `fonts` (names looked up in the system font folders, first usable wins per page)
+# -> DejaVu / Arial / Liberation -> clear error. "builtin" uses Pillow's bundled font.
+font = ""
+fonts = ["bahnschrift.ttf@700,75"]   # "file@weight,width" selects variable-font axes
+uppercase = true

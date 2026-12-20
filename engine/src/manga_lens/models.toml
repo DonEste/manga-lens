@@ -1,0 +1,59 @@
+# Pinned manifest of every model and runtime binary manga-lens uses.
+#
+# `manga-lens setup` downloads what is missing and verifies size and sha256 before the atomic rename.
+# Revisions are pinned commits: a model changes only when this file changes.
+# Files are looked up as <root>/<repo with "/" replaced by "--">/snapshots/<revision>/<file>
+# (the Hugging Face cache layout, which Koharu uses too, so nothing is downloaded twice).
+
+[runtime.llama-cpp]
+description = "llama.cpp Vulkan build for Windows x64 (provides llama-server)"
+version = "b13525"
+url = "https://github.com/ggml-org/llama.cpp/releases/download/b13525/llama-b13525-bin-win-vulkan-x64.zip"
+size = 31107089
+sha256 = "9329b384c20ee3f1ca38d7e7fef63ea0da37105cc6bbf2539d62e9001e9b4750"
+executable = "llama-server.exe"
+license = "MIT"
+platform = "win32"
+
+[models.index-translate-2b]
+role = "translator"
+description = "Index-Translate 2B (Q4_K_M GGUF), Japanese to many languages"
+repo = "IndexTeam/Index-Translate-2B-GGUF"
+revision = "3a0eca6ce931d88d00614d427ab3ed8ff0743902"
+license = "Apache-2.0"
+files = [
+  { name = "Index-Translate-2B.Q4_K_M.gguf", size = 1312164352, sha256 = "19db998a85784a4e7664098f59c9088e075ba3ba2c9e9d65cc8d2444c320ae81" },
+]
+
+[models."hayai-ocr-v2.7"]
+role = "reader"
+description = "Hayai OCR v2.7 supernova (SigLIP2 NaFlex encoder + decoder), Japanese manga text"
+repo = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
+revision = "b00317ed69fccee5f787187d913fcf8a96f37f65"
+license = "Apache-2.0"
+weights = "model.safetensors"
+files = [
+  { name = "config.json", size = 540, sha256 = "e5cf0e59b888ef29155edb40b28f42184b1e22523fca3b38ba62261e743cb91b" },
+  { name = "model.safetensors", size = 633564960, sha256 = "3d8c1971cfb7d2e6d8070041389673ceefed5dc597c9cefbc13be54f837f53cf" },
+  { name = "tokenizer.json", size = 1247253, sha256 = "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13" },
+]
+
+[models.koharu-layout-highres]
+role = "detector"
+description = "RF-DETR Seg 2XL layout model: text, onomatopoeia, bubble and panel detection"
+repo = "mayocream/koharu-layout-highres"
+revision = "68077eb09401a46e548190ff2786bd405113ea8b"
+license = "Apache-2.0"
+files = [
+  { name = "model.safetensors", size = 186458372, sha256 = "03de2f77281974f5084cdd8652ace2b55dc15ac0378aed66654e62537cdda255" },
+]
+
+[models.lama-manga]
+role = "eraser"
+description = "Big-LaMa fine-tuned for manga inpainting"
+repo = "mayocream/lama-manga"
+revision = "f91c85b26913b3e83f9877867b4c336da3675238"
+license = "MIT"
+files = [
+  { name = "lama-manga.safetensors", size = 204332996, sha256 = "a790515e9da839b8d89af7d565ceb110d908b7d6fbdb991f2acb2ec7d9b08bdb" },
+]

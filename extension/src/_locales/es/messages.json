@@ -1,0 +1,305 @@
+{
+  "extName": {
+    "message": "manga-lens"
+  },
+  "extDescription": {
+    "message": "Sustituye las imágenes de manga de la página por su traducción, hecha por un motor local en tu propio ordenador."
+  },
+  "cmdToggleTranslation": {
+    "message": "Activar o desactivar la traducción en esta pestaña"
+  },
+  "cmdToggleOriginal": {
+    "message": "Alternar entre la imagen original y la traducida"
+  },
+  "errToken": {
+    "message": "El motor no acepta el token. Vuelve a ejecutar el script de inicio."
+  },
+  "errRejected": {
+    "message": "El motor rechazó la petición."
+  },
+  "errCancelled": {
+    "message": "Traducción cancelada."
+  },
+  "errTooBig": {
+    "message": "La imagen es demasiado grande (máximo 30 MB)."
+  },
+  "errFormat": {
+    "message": "El motor no pudo leer esta imagen."
+  },
+  "errEngineFailed": {
+    "message": "El motor falló con esta imagen."
+  },
+  "errBusy": {
+    "message": "El motor está ocupado; reintentando…"
+  },
+  "errLoading": {
+    "message": "El motor está cargando los modelos…"
+  },
+  "errEngineLoadFailed": {
+    "message": "El motor no pudo arrancar."
+  },
+  "errUnexpected": {
+    "message": "Respuesta inesperada del motor ($1)."
+  },
+  "engineOff": {
+    "message": "Motor apagado. Arráncalo con el script de inicio."
+  },
+  "errSender": {
+    "message": "Remitente no válido."
+  },
+  "errInactive": {
+    "message": "La traducción no está activada en esta pestaña."
+  },
+  "errInternal": {
+    "message": "Error interno de la extensión."
+  },
+  "errMessage": {
+    "message": "Mensaje desconocido."
+  },
+  "errNoAccess": {
+    "message": "No hay acceso a esta página. Concede el permiso desde la ventana."
+  },
+  "errDownload": {
+    "message": "No se pudo descargar la imagen."
+  },
+  "errNotImage": {
+    "message": "La dirección no devuelve una imagen."
+  },
+  "errPrivate": {
+    "message": "Una web pública no puede pedir direcciones de red local."
+  },
+  "errBadUrl": {
+    "message": "Dirección de imagen no válida."
+  },
+  "errNoPermission": {
+    "message": "Falta permiso para el servidor de imágenes."
+  },
+  "errCapture": {
+    "message": "No se puede capturar la zona visible aquí."
+  },
+  "errInterrupted": {
+    "message": "Se interrumpió la conexión con la extensión."
+  },
+  "badgeWorking": {
+    "message": "Traduciendo…"
+  },
+  "badgeWaiting": {
+    "message": "Esperando al motor…"
+  },
+  "noAccess": {
+    "message": "No tengo acceso a esta pestaña."
+  },
+  "unsupportedPage": {
+    "message": "No se puede traducir en esta página (páginas del navegador, archivos…)."
+  },
+  "webStore": {
+    "message": "Chrome no permite extensiones en la tienda de Chrome."
+  },
+  "pdf": {
+    "message": "Los PDF no se pueden traducir aquí."
+  },
+  "engineChecking": {
+    "message": "Comprobando el motor…"
+  },
+  "engineLoading": {
+    "message": "El motor está cargando los modelos… puede tardar un poco."
+  },
+  "engineReady": {
+    "message": "Motor listo."
+  },
+  "engineError": {
+    "message": "Error del motor: $1"
+  },
+  "engineErrorGeneric": {
+    "message": "El motor informa de un error."
+  },
+  "btnActivate": {
+    "message": "Activar traducción"
+  },
+  "btnDeactivate": {
+    "message": "Desactivar traducción"
+  },
+  "btnOriginal": {
+    "message": "Ver original"
+  },
+  "btnTranslation": {
+    "message": "Ver traducción"
+  },
+  "counterOne": {
+    "message": "1 imagen traducida"
+  },
+  "counterMany": {
+    "message": "$1 imágenes traducidas"
+  },
+  "counterWorking": {
+    "message": "$1 en proceso"
+  },
+  "counterWaiting": {
+    "message": "$1 esperando al motor"
+  },
+  "counterErrors": {
+    "message": "$1 con error"
+  },
+  "btnGrant": {
+    "message": "Permitir $1"
+  },
+  "btnRetry": {
+    "message": "Reintentar"
+  },
+  "btnCapture": {
+    "message": "Traducir lo visible"
+  },
+  "captureHint": {
+    "message": "Esta página dibuja en un canvas que no se puede leer. Puedes traducir una captura de lo visible."
+  },
+  "shortcutsHint": {
+    "message": "Atajos: Alt+T activa o desactiva, Alt+O alterna original/traducción."
+  },
+  "siteHeading": {
+    "message": "Este sitio"
+  },
+  "siteAuto": {
+    "message": "Activar automáticamente en este sitio"
+  },
+  "sitePrefetch": {
+    "message": "Páginas a traducir por adelantado"
+  },
+  "siteMinSize": {
+    "message": "Tamaño mínimo de imagen (px)"
+  },
+  "noTab": {
+    "message": "No hay ninguna pestaña activa."
+  },
+  "tabNotFound": {
+    "message": "No encuentro esa pestaña."
+  },
+  "permissionDenied": {
+    "message": "Sin ese permiso no puedo traducir esta página."
+  },
+  "grantDenied": {
+    "message": "Sin ese permiso no puedo descargar esas imágenes."
+  },
+  "permissionError": {
+    "message": "No se pudo pedir el permiso."
+  },
+  "activateFailed": {
+    "message": "No se pudo activar la traducción."
+  },
+  "optionsTitle": {
+    "message": "Opciones de manga-lens"
+  },
+  "optEngine": {
+    "message": "Motor"
+  },
+  "optEnginePort": {
+    "message": "Puerto: $1"
+  },
+  "optEngineVersion": {
+    "message": "Versión: $1"
+  },
+  "optEngineNoVersion": {
+    "message": "Versión: desconocida"
+  },
+  "optReading": {
+    "message": "Lectura"
+  },
+  "optPrefetch": {
+    "message": "Páginas a traducir por adelantado (0–5)"
+  },
+  "optMinSize": {
+    "message": "Tamaño mínimo de imagen en pantalla (px)"
+  },
+  "optSave": {
+    "message": "Guardar"
+  },
+  "optSaved": {
+    "message": "Guardado."
+  },
+  "optShortcuts": {
+    "message": "Teclado"
+  },
+  "optShortcutsHelp": {
+    "message": "Pulsa el atajo una vez para alternar entre original y traducción (no hay que mantenerlo). Para cambiar los atajos abre chrome://extensions/shortcuts."
+  },
+  "optNoShortcut": {
+    "message": "sin asignar"
+  },
+  "optGlossary": {
+    "message": "Glosario"
+  },
+  "optGlossaryHelp": {
+    "message": "Traducciones fijas para nombres y términos. El motor las aplica a todas las páginas."
+  },
+  "glossarySource": {
+    "message": "Término original"
+  },
+  "glossaryTarget": {
+    "message": "Traducción"
+  },
+  "glossaryAdd": {
+    "message": "Añadir término"
+  },
+  "glossaryRemove": {
+    "message": "Quitar"
+  },
+  "glossarySave": {
+    "message": "Guardar glosario"
+  },
+  "glossarySaved": {
+    "message": "Glosario guardado."
+  },
+  "glossaryErrempty": {
+    "message": "Fila $1: ambos campos son obligatorios."
+  },
+  "glossaryErrlong": {
+    "message": "Fila $1: como máximo 40 caracteres en el origen y 60 en la traducción."
+  },
+  "glossaryErrduplicate": {
+    "message": "Fila $1: este término original está repetido."
+  },
+  "glossaryErrtooMany": {
+    "message": "Máximo 500 términos."
+  },
+  "glossaryLoadFailed": {
+    "message": "No se pudo cargar el glosario: $1"
+  },
+  "glossarySaveFailed": {
+    "message": "No se pudo guardar el glosario: $1"
+  },
+  "optSites": {
+    "message": "Sitios"
+  },
+  "optSitesHelp": {
+    "message": "Sitios con permiso o ajustes tuyos. Quitar uno también revoca su permiso."
+  },
+  "sitesEmpty": {
+    "message": "Todavía no hay sitios."
+  },
+  "siteAutoOn": {
+    "message": "se activa automáticamente"
+  },
+  "siteManual": {
+    "message": "manual"
+  },
+  "glossaryRemoveTerm": {
+    "message": "Quitar el término $1"
+  },
+  "settingClamped": {
+    "message": "Ajustado al intervalo permitido: $1."
+  },
+  "siteRemove": {
+    "message": "Quitar $1"
+  },
+  "optMemory": {
+    "message": "Memoria"
+  },
+  "clearCache": {
+    "message": "Vaciar la caché en memoria"
+  },
+  "cacheCleared": {
+    "message": "Caché en memoria vaciada en todas las pestañas activas."
+  },
+  "errTimeout": {
+    "message": "El servidor de la imagen tardó demasiado en responder."
+  }
+}

@@ -1,0 +1,305 @@
+{
+  "extName": {
+    "message": "manga-lens"
+  },
+  "extDescription": {
+    "message": "Replaces manga images on the page with their translation, made by a local engine on your own computer."
+  },
+  "cmdToggleTranslation": {
+    "message": "Turn translation on or off in this tab"
+  },
+  "cmdToggleOriginal": {
+    "message": "Switch between original and translated images"
+  },
+  "errToken": {
+    "message": "The engine rejects the token. Run the start script again."
+  },
+  "errRejected": {
+    "message": "The engine rejected the request."
+  },
+  "errCancelled": {
+    "message": "Translation cancelled."
+  },
+  "errTooBig": {
+    "message": "The image is too large (30 MB maximum)."
+  },
+  "errFormat": {
+    "message": "The engine could not read this image."
+  },
+  "errEngineFailed": {
+    "message": "The engine failed on this image."
+  },
+  "errBusy": {
+    "message": "The engine is busy; retrying…"
+  },
+  "errLoading": {
+    "message": "The engine is loading its models…"
+  },
+  "errEngineLoadFailed": {
+    "message": "The engine could not start."
+  },
+  "errUnexpected": {
+    "message": "Unexpected engine response ($1)."
+  },
+  "engineOff": {
+    "message": "Engine is off. Start it with the start script."
+  },
+  "errSender": {
+    "message": "Invalid sender."
+  },
+  "errInactive": {
+    "message": "Translation is not on in this tab."
+  },
+  "errInternal": {
+    "message": "Internal extension error."
+  },
+  "errMessage": {
+    "message": "Unknown message."
+  },
+  "errNoAccess": {
+    "message": "No access to this page. Grant the permission from the popup."
+  },
+  "errDownload": {
+    "message": "The image could not be downloaded."
+  },
+  "errNotImage": {
+    "message": "The address does not return an image."
+  },
+  "errPrivate": {
+    "message": "A public website cannot ask for local-network addresses."
+  },
+  "errBadUrl": {
+    "message": "Invalid image address."
+  },
+  "errNoPermission": {
+    "message": "Permission is missing for the image server."
+  },
+  "errCapture": {
+    "message": "The visible area cannot be captured here."
+  },
+  "errInterrupted": {
+    "message": "The connection with the extension was interrupted."
+  },
+  "badgeWorking": {
+    "message": "Translating…"
+  },
+  "badgeWaiting": {
+    "message": "Waiting for the engine…"
+  },
+  "noAccess": {
+    "message": "I cannot access this tab."
+  },
+  "unsupportedPage": {
+    "message": "Translation is not possible on this page (browser pages, files…)."
+  },
+  "webStore": {
+    "message": "Chrome does not allow extensions on the Chrome Web Store."
+  },
+  "pdf": {
+    "message": "PDF files cannot be translated here."
+  },
+  "engineChecking": {
+    "message": "Checking the engine…"
+  },
+  "engineLoading": {
+    "message": "The engine is loading its models… this can take a while."
+  },
+  "engineReady": {
+    "message": "Engine ready."
+  },
+  "engineError": {
+    "message": "Engine error: $1"
+  },
+  "engineErrorGeneric": {
+    "message": "The engine reports an error."
+  },
+  "btnActivate": {
+    "message": "Turn translation on"
+  },
+  "btnDeactivate": {
+    "message": "Turn translation off"
+  },
+  "btnOriginal": {
+    "message": "Show original"
+  },
+  "btnTranslation": {
+    "message": "Show translation"
+  },
+  "counterOne": {
+    "message": "1 image translated"
+  },
+  "counterMany": {
+    "message": "$1 images translated"
+  },
+  "counterWorking": {
+    "message": "$1 in progress"
+  },
+  "counterWaiting": {
+    "message": "$1 waiting for the engine"
+  },
+  "counterErrors": {
+    "message": "$1 with errors"
+  },
+  "btnGrant": {
+    "message": "Allow $1"
+  },
+  "btnRetry": {
+    "message": "Retry"
+  },
+  "btnCapture": {
+    "message": "Translate what is visible"
+  },
+  "captureHint": {
+    "message": "This page draws on a canvas that cannot be read. You can translate a screenshot of what is visible."
+  },
+  "shortcutsHint": {
+    "message": "Shortcuts: Alt+T turns translation on or off, Alt+O switches original/translation."
+  },
+  "siteHeading": {
+    "message": "This site"
+  },
+  "siteAuto": {
+    "message": "Turn on automatically on this site"
+  },
+  "sitePrefetch": {
+    "message": "Pages to translate ahead"
+  },
+  "siteMinSize": {
+    "message": "Minimum image size (px)"
+  },
+  "noTab": {
+    "message": "There is no active tab."
+  },
+  "tabNotFound": {
+    "message": "That tab was not found."
+  },
+  "permissionDenied": {
+    "message": "Without that permission I cannot translate this page."
+  },
+  "grantDenied": {
+    "message": "Without that permission I cannot download those images."
+  },
+  "permissionError": {
+    "message": "The permission could not be requested."
+  },
+  "activateFailed": {
+    "message": "Translation could not be turned on."
+  },
+  "optionsTitle": {
+    "message": "manga-lens options"
+  },
+  "optEngine": {
+    "message": "Engine"
+  },
+  "optEnginePort": {
+    "message": "Port: $1"
+  },
+  "optEngineVersion": {
+    "message": "Version: $1"
+  },
+  "optEngineNoVersion": {
+    "message": "Version: unknown"
+  },
+  "optReading": {
+    "message": "Reading"
+  },
+  "optPrefetch": {
+    "message": "Pages to translate ahead (0–5)"
+  },
+  "optMinSize": {
+    "message": "Minimum image size on screen (px)"
+  },
+  "optSave": {
+    "message": "Save"
+  },
+  "optSaved": {
+    "message": "Saved."
+  },
+  "optShortcuts": {
+    "message": "Keyboard"
+  },
+  "optShortcutsHelp": {
+    "message": "Press the shortcut once to switch between original and translation (it does not need to be held). To change shortcuts open chrome://extensions/shortcuts."
+  },
+  "optNoShortcut": {
+    "message": "not set"
+  },
+  "optGlossary": {
+    "message": "Glossary"
+  },
+  "optGlossaryHelp": {
+    "message": "Fixed translations for names and terms. The engine applies them to every page."
+  },
+  "glossarySource": {
+    "message": "Source term"
+  },
+  "glossaryTarget": {
+    "message": "Translation"
+  },
+  "glossaryAdd": {
+    "message": "Add term"
+  },
+  "glossaryRemove": {
+    "message": "Remove"
+  },
+  "glossarySave": {
+    "message": "Save glossary"
+  },
+  "glossarySaved": {
+    "message": "Glossary saved."
+  },
+  "glossaryErrempty": {
+    "message": "Row $1: both fields are required."
+  },
+  "glossaryErrlong": {
+    "message": "Row $1: at most 40 characters in the source and 60 in the rendering."
+  },
+  "glossaryErrduplicate": {
+    "message": "Row $1: this source term is repeated."
+  },
+  "glossaryErrtooMany": {
+    "message": "At most 500 terms."
+  },
+  "glossaryLoadFailed": {
+    "message": "The glossary could not be loaded: $1"
+  },
+  "glossarySaveFailed": {
+    "message": "The glossary could not be saved: $1"
+  },
+  "optSites": {
+    "message": "Sites"
+  },
+  "optSitesHelp": {
+    "message": "Sites where you gave permission or settings. Removing one also revokes its permission."
+  },
+  "sitesEmpty": {
+    "message": "No sites yet."
+  },
+  "siteAutoOn": {
+    "message": "turns on automatically"
+  },
+  "siteManual": {
+    "message": "manual"
+  },
+  "glossaryRemoveTerm": {
+    "message": "Remove term $1"
+  },
+  "settingClamped": {
+    "message": "Adjusted to the allowed range: $1."
+  },
+  "siteRemove": {
+    "message": "Remove $1"
+  },
+  "optMemory": {
+    "message": "Memory"
+  },
+  "clearCache": {
+    "message": "Clear memory cache"
+  },
+  "cacheCleared": {
+    "message": "Memory cache cleared in all active tabs."
+  },
+  "errTimeout": {
+    "message": "The image server took too long to answer."
+  }
+}

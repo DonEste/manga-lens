@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.png binary
+# Vendored files keep their upstream bytes, so their hashes can be checked.
+engine/src/manga_lens/vendor/** -text linguist-vendored

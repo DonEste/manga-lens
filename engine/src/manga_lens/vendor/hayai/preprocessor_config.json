@@ -1,0 +1,13 @@
+{
+  "processor_class": "HayaiImageProcessor",
+  "image_processor_type": "HayaiImageProcessor",
+  "auto_map": {
+    "AutoImageProcessor": "processing_hayai.HayaiImageProcessor"
+  },
+  "max_patches": 256,
+  "min_patches": 64,
+  "patch_size": 16,
+  "max_scale": 4.0,
+  "pad_to_multiple_of": 8,
+  "num_workers": 4
+}

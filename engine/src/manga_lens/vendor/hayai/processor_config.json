@@ -1,0 +1,6 @@
+{
+  "processor_class": "HayaiProcessor",
+  "auto_map": {
+    "AutoProcessor": "processing_hayai.HayaiProcessor"
+  }
+}

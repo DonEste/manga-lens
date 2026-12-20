@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>manga-lens</title>
+  <link rel="stylesheet" href="ui.css">
+  <script type="module" src="options.js"></script>
+</head>
+<body>
+  <main class="wide">
+    <h1 data-i18n="optionsTitle">manga-lens options</h1>
+
+    <section aria-labelledby="h-engine">
+      <h2 id="h-engine" data-i18n="optEngine">Engine</h2>
+      <p id="engine-status" data-status="loading" role="status" aria-live="polite"></p>
+      <p id="engine-port" class="muted"></p>
+      <p id="engine-version" class="muted"></p>
+    </section>
+
+    <section aria-labelledby="h-reading">
+      <h2 id="h-reading" data-i18n="optReading">Reading</h2>
+      <label class="field"><span data-i18n="optPrefetch"></span>
+        <input id="prefetch" type="number" min="0" max="5" step="1"></label>
+      <label class="field"><span data-i18n="optMinSize"></span>
+        <input id="min-size" type="number" min="150" max="1000" step="10"></label>
+      <div class="row"><button id="save-settings" type="button" class="primary" data-i18n="optSave">Save</button></div>
+      <p id="settings-msg" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="h-keys">
+      <h2 id="h-keys" data-i18n="optShortcuts">Keyboard</h2>
+      <ul id="shortcuts" class="sites"></ul>
+      <p class="muted small" data-i18n="optShortcutsHelp"></p>
+    </section>
+
+    <section aria-labelledby="h-glossary">
+      <h2 id="h-glossary" data-i18n="optGlossary">Glossary</h2>
+      <p class="muted" data-i18n="optGlossaryHelp"></p>
+      <table>
+        <thead><tr><th scope="col" data-i18n="glossarySource"></th><th scope="col" data-i18n="glossaryTarget"></th><th></th></tr></thead>
+        <tbody id="glossary-rows"></tbody>
+      </table>
+      <div class="row">
+        <button id="glossary-add" type="button" data-i18n="glossaryAdd">Add term</button>
+        <button id="glossary-save" type="button" class="primary" data-i18n="glossarySave">Save glossary</button>
+      </div>
+      <p id="glossary-msg" class="muted" role="status" aria-live="polite"></p>
+    </section>
+
+    <section aria-labelledby="h-sites">
+      <h2 id="h-sites" data-i18n="optSites">Sites</h2>
+      <p class="muted" data-i18n="optSitesHelp"></p>
+      <ul id="sites" class="sites"></ul>
+    </section>
+
+    <section aria-labelledby="h-memory">
+      <h2 id="h-memory" data-i18n="optMemory">Memory</h2>
+      <div class="row"><button id="clear-cache" type="button" data-i18n="clearCache">Clear memory cache</button></div>
+      <p id="cache-msg" class="muted" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>

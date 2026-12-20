@@ -1,0 +1,22 @@
+{
+  "architectures": [
+    "HayaiModel"
+  ],
+  "auto_map": {
+    "AutoConfig": "configuration_hayai.HayaiConfig",
+    "AutoModel": "modeling_hayai.HayaiModel",
+    "AutoProcessor": "processing_hayai.HayaiProcessor",
+    "AutoImageProcessor": "processing_hayai.HayaiImageProcessor"
+  },
+  "d_ffn": 2048,
+  "d_model": 512,
+  "d_vision": 768,
+  "dtype": "float32",
+  "model_type": "hayai",
+  "n_layers": 12,
+  "n_vision_layers": 12,
+  "downscale_factor": 2,
+  "transformers_version": "5.0.0",
+  "vocab_size": 16004,
+  "num_ids_classes": 226
+}
