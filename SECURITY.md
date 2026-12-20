@@ -1,7 +1,7 @@
 # Security
 
-Please report vulnerabilities privately through GitHub: **Security → Report a vulnerability** in this repository. Do not
-open a public issue, and do not include your token or private pages.
+To report a vulnerability, use **Security → Report a vulnerability** in this repository if GitHub shows it. Otherwise open an
+issue that only asks for a private contact, without any details of the problem. Never include your token or private pages.
 
 Only the latest version on `main` is supported.
 

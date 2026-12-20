@@ -59,7 +59,7 @@ The start script pairs the extension with the engine, so there is nothing to cop
 ## Use
 
 1. Open a manga page and click the manga-lens icon.
-2. Choose **Turn on**. Chrome asks for permission for that site and its image server.
+2. Choose **Turn translation on**. Chrome asks for permission for that site and its image server.
 3. Read. Pages are replaced as they are ready, and the next ones are prepared in advance.
 
 | Shortcut | Action |
