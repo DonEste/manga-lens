@@ -363,7 +363,7 @@ class TestPostprocessing(unittest.TestCase):
         self.assertEqual(postprocess("Qué haces?"), "¿Qué haces?")
         self.assertEqual(postprocess("Cuidado!"), "¡Cuidado!")
         self.assertEqual(postprocess("Hola. Qué tal? Bien!"), "Hola. ¿Qué tal? ¡Bien!")
-        self.assertEqual(postprocess("Qué!?"), "¡¿Qué!?")
+        self.assertEqual(postprocess("Qué!?"), "¡¿Qué?!")   # one symmetric form
         self.assertEqual(postprocess("¿Qué haces?"), "¿Qué haces?")
         self.assertEqual(postprocess("Dime, ¿vienes?"), "Dime, ¿vienes?")
 

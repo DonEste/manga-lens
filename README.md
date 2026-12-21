@@ -69,6 +69,32 @@ The start script pairs the extension with the engine, so there is nothing to cop
 
 Glossary, number of pages prepared in advance and per-site settings are in the extension's options page.
 
+### Choosing the translation model
+
+The default is fast. For better translations, put one of these in `~/.manga-lens/config.toml` and run
+`manga-lens setup` to download the model. Times are for a whole page on an RTX 3060 Laptop (6 GB), with the
+other models running alongside; quality is chrF against human Spanish references on 197 bubbles.
+
+| Model | Quality | Seconds per page | Video memory |
+|---|---|---|---|
+| Index-Translate 2B (default) | 45.5 | 2.5 | about 4.0 GB in all |
+| Gemma 4 E2B | 48.9 | 4.7 | about 4.4 GB in all |
+| Gemma 4 E4B | 53.5 | 6.5 | about 5.7 GB in all: close other GPU programs |
+
+```toml
+[translator]
+model = "gemma-4-e4b"          # or "gemma-4-e2b"
+prompt = "manga"               # instructions for general chat models, with Spanish-specific rules
+gpu_layers = 99
+extra_args = ["-ot", "token_embd=CPU"]   # keeps the large word table in RAM so the rest fits on the GPU
+page_timeout = 120.0
+```
+
+If the GPU runs out of memory, Windows moves part of the model to system RAM without an error and pages take
+several times longer. Use the default model, or Gemma 4 E2B, if that happens.
+
+To use another font, set `fonts = ["C:/path/to/font.otf"]` under `[typesetter]`.
+
 ## How it works
 
 ```mermaid
@@ -128,6 +154,7 @@ manga-lens is licensed under [Apache-2.0](LICENSE). It builds on these projects,
 | [Koharu Layout HighRes](https://huggingface.co/mayocream/koharu-layout-highres) | Text and bubble detection | Apache-2.0 |
 | [Hayai OCR v2.7](https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova) (model and bundled code) | Reading Japanese | Apache-2.0 |
 | [Index-Translate 2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF) | Translation | Apache-2.0 |
+| [Gemma 4 E2B / E4B / 12B](https://huggingface.co/ggml-org/gemma-4-e4b-it-GGUF) (optional) | Translation | Apache-2.0 |
 | [LaMa Manga](https://huggingface.co/mayocream/lama-manga) | Erasing text | MIT |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Running the translation model | MIT |
 

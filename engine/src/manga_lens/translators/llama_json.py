@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 
 from .. import fingerprint as _fp
 from ..errors import ConfigError, TranslatorUnavailable
-from ..languages import Language
+from ..languages import Language, prompt_notes
 from ..languages.es import LANGUAGE as SPANISH
 from ..registry import BuildContext
 from ..runtime.llama_server import NO_WINDOW, HttpLlamaClient, LlamaServer, LlamaServerError, find_llama_server
@@ -43,12 +43,13 @@ class TranslatorOptions:
     timeout: float = 120.0        # per request
     page_timeout: float = 25.0    # for a whole page; the browser extension gives up after 30 s
     server: str = ""              # path to llama-server; empty = look it up
+    extra_args: tuple = ()        # more llama-server arguments, e.g. ["-ot", "token_embd=CPU"] to keep a tensor in RAM
     url: str = ""                 # use an already running OpenAI-compatible server instead of starting one
     api_key: str = ""
 
 
 def variant_from(options: TranslatorOptions, language: Language) -> PromptVariant:
-    instruction = options.instruction or instruction_for(options.prompt, language.name)
+    instruction = options.instruction or instruction_for(options.prompt, language.name, prompt_notes(language))
     if instruction is None:
         raise ConfigError(f"unknown prompt {options.prompt!r}; use one of {', '.join(TEMPLATES)} or set `instruction`")
     return PromptVariant(options.prompt if not options.instruction else "custom", instruction, options.temperature,
@@ -68,7 +69,7 @@ class LlamaJsonTranslator:
         self.language = language
         variant = variant or PromptVariant()
         if not variant.instruction:
-            variant = replace(variant, instruction=instruction_for(variant.name, language.name)
+            variant = replace(variant, instruction=instruction_for(variant.name, language.name, prompt_notes(language))
                               or instruction_for("base", language.name))
         self.v = variant
         self.context_tokens = context_tokens
@@ -361,6 +362,7 @@ def create(ctx: BuildContext) -> LlamaJsonTranslator:
                                    language=ctx.language)
     # llama-server is looked up again when it starts, so `setup` can fetch it after the pipeline was built.
     server = LlamaServer(ctx.weights(), find_llama_server(options.server), options.context_size, options.gpu_layers,
-                         options.device, options.startup_timeout, server_hint=options.server)
+                         options.device, options.startup_timeout, args_extra=[str(a) for a in options.extra_args],
+                         server_hint=options.server)
     return LlamaJsonTranslator(server, variant, options.context_size, options.timeout, ctx.require_model().key,
                                owns_server=True, page_timeout=options.page_timeout, language=ctx.language)

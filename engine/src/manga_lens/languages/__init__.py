@@ -3,6 +3,9 @@
 Adding a language: create ``languages/<code>.py`` with a class that satisfies :class:`Language` and a module-level
 ``LANGUAGE`` instance, then add the code to ``BUILTIN`` below (or call :func:`register` from your own package).
 Select it with ``target_language = "<code>"`` at the top of ``config.toml``.
+
+Optional: a ``prompt_notes`` string with rules for the "manga" prompt (punctuation, how to render common
+interjections and forms of address in that language). Use :func:`prompt_notes` to read it.
 """
 from __future__ import annotations
 
@@ -30,6 +33,12 @@ class Language(Protocol):
     def syllables(self, word: str) -> list[str]:
         """Syllables of one word, used for hyphenation; ``[word]`` when it cannot be split."""
         ...
+
+
+def prompt_notes(language: object) -> str:
+    """The language's extra rules for the "manga" prompt, or "" when it has none."""
+    notes = getattr(language, "prompt_notes", "")
+    return notes if isinstance(notes, str) else ""
 
 
 BUILTIN: dict[str, str] = {"es": "manga_lens.languages.es:LANGUAGE"}

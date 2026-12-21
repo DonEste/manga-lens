@@ -94,6 +94,7 @@ def postprocess(text: str) -> str:
     t = re.sub(r"\s+([,.;:!?])", r"\1", t)
     t = re.sub(r"([¿¡])\s+", r"\1", t)
     t = re.sub(r"([,;:])(?=[^\s\d,;:.!?\"')\]])", r"\1 ", t)
+    t = re.sub(r"[,;:]+\s*(?=[!?])", "", t)           # "¡Lo digo,!" -> "¡Lo digo!"
     t = re.sub(r"[,;:¿¡\s]+$", "", t)
     t = re.sub(r"^[,;:\s]+", "", t)
 
@@ -118,11 +119,16 @@ def _open_marks(p: str) -> str:
     if not end:
         return p
     closing = end.group(1)
-    if "¿" in body or "¡" in body:
+    opening = re.match(r"[¿¡]+", body)
+    if opening and not re.search(r"[¿¡]", body[opening.end():]):
+        body = body[opening.end():]           # only leading marks: rebuild them to match the closing ones
+    elif "¿" in body or "¡" in body:
         return p
 
     if len(closing) >= 2 and set(closing) == {"?", "!"}:
-        ap = "¿¡" if closing[0] == "?" else "¡¿"
+        ap = "¡¿"                              # one symmetric form for questions shouted: ¡¿...?!
+        tail = re.search(r"[!?]+(?=[\"'»”)\s]*$)", body)
+        body = body[:tail.start()] + "?!" + body[tail.end():]
     elif closing[-1] == "?" or ("?" in closing and "!" not in closing):
         ap = "¿"
     elif "!" in closing:
@@ -132,11 +138,24 @@ def _open_marks(p: str) -> str:
     return lead + pre + ap + body
 
 
+# Added to the "manga" prompt. Measured on 197 OpenMantra bubbles: these examples fixed cries read as words
+# (いたっ as "there it is") and forms of address (店長 as "director").
+PROMPT_NOTES = (
+    "Spanish specifics:\n"
+    "- Use neutral Latin American Spanish and Spanish punctuation: ¡...! and ¿...? (¡¿...?! for both). Keep \"...\" "
+    "where the original trails off, and stutters like \"Q-qué\".\n"
+    "- Interjections and cries: いたっ/痛っ = \"¡Ay!\", なっ = \"¡¿Qué?!\", えっ = \"¿Eh?\", うぅ = \"Uuh...\", "
+    "ははっ = \"Ja, ja\".\n"
+    "- 店長 is \"jefe\" when it is used to address someone; 先輩 is the person's name or \"senpai\"."
+)
+
+
 class Spanish:
     code = CODE
     name = NAME
     required_glyphs = REQUIRED_GLYPHS
     short_words = SHORT_WORDS
+    prompt_notes = PROMPT_NOTES
 
     @staticmethod
     def postprocess(text: str) -> str:

@@ -64,6 +64,19 @@ class TestConfig(unittest.TestCase):
         self.assertFalse(cfg.pipeline.overlap)
         self.assertEqual(cfg.reader.adapter, "hayai")
 
+    def test_gemma_translators_and_extra_server_arguments(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "c.toml"
+            p.write_text('[translator]\nmodel = "gemma-4-e4b"\nprompt = "manga"\n'
+                         'extra_args = ["-ot", "token_embd=CPU"]\n')
+            pipe = build_pipeline(load_config(p))
+        server = pipe.translator.server
+        self.assertEqual(server.args_extra, ["-ot", "token_embd=CPU"])
+        self.assertIn("Spanish specifics", pipe.translator.v.instruction)
+        manifest = load_manifest()
+        for key in ("gemma-4-e2b", "gemma-4-e4b", "gemma-4-12b"):
+            self.assertEqual(manifest.model(key).role, "translator")
+
     def test_options_of_the_old_adapter_do_not_leak_into_the_new_one(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "c.toml"

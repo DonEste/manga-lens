@@ -102,6 +102,15 @@ class TestSpanishIsUnchanged(unittest.TestCase):
         self.assertEqual(instruction_for("natural", "Spanish"), SPANISH_NATURAL)
         self.assertIsNone(instruction_for("nonexistent", "Spanish"))
 
+    def test_the_manga_prompt_adds_the_language_notes(self):
+        from manga_lens.languages import prompt_notes
+        text = instruction_for("manga", "Spanish", prompt_notes(SPANISH))
+        self.assertIn("natural Spanish", text)
+        self.assertIn("¡Ay!", text)
+        # other templates ignore the notes, and a language without notes gives ""
+        self.assertEqual(instruction_for("base", "Spanish", "x"), SPANISH_BASE)
+        self.assertEqual(prompt_notes(object()), "")
+
     def test_the_glossary_header_is_byte_identical(self):
         server = FakeLlama()
         self.addCleanup(server.close)
@@ -118,6 +127,15 @@ class TestSpanishIsUnchanged(unittest.TestCase):
     def test_postprocess_examples(self):
         self.assertEqual(SPANISH.postprocess("Qué haces?"), "¿Qué haces?")
         self.assertEqual(SPANISH.postprocess("Hola！"), "¡Hola!")
+
+    def test_mismatched_inverted_marks_are_rebuilt(self):
+        self.assertEqual(SPANISH.postprocess("¿De verdad!?"), "¡¿De verdad?!")
+        self.assertEqual(SPANISH.postprocess("¿¡Qué?!"), "¡¿Qué?!")
+        self.assertEqual(SPANISH.postprocess("Ya es esta hora?!"), "¡¿Ya es esta hora?!")
+        self.assertEqual(SPANISH.postprocess("¡Lo digo,!"), "¡Lo digo!")
+        # an inner question inside an exclamation is left alone
+        self.assertEqual(SPANISH.postprocess("¡Además, ¿por qué?!"), "¡Además, ¿por qué?!")
+        self.assertEqual(SPANISH.postprocess("¿Eh?"), "¿Eh?")
 
     def test_syllables_and_casing(self):
         self.assertEqual(SPANISH.syllables("murciélago"), ["mur", "cié", "la", "go"])
