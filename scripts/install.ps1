@@ -101,7 +101,7 @@ function Save-UserVariable([string]$Name, [string]$Value) {
 }
 
 # ---------------------------------------------------------------- main
-function Install-MangaLens {
+function Invoke-Installation {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'interactive installer')]
     param([string]$ModelsDir, [string]$Translators, [string]$DataDir, [bool]$Yes)
     $repo = Split-Path -Parent $PSScriptRoot
@@ -177,5 +177,5 @@ function Install-MangaLens {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Install-MangaLens -ModelsDir $ModelsDir -Translators $Translators -DataDir $DataDir -Yes $Yes.IsPresent
+    Invoke-Installation -ModelsDir $ModelsDir -Translators $Translators -DataDir $DataDir -Yes $Yes.IsPresent
 }

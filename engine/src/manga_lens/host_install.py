@@ -48,7 +48,7 @@ def native_dir() -> Path:
     return paths.data_dir() / "native"
 
 
-def write_launcher(folder: Path, python: str) -> Path:
+def write_launcher(folder: Path, python: str, platform: str = sys.platform) -> Path:
     """The program Chrome runs. It sets MANGA_LENS_HOME so the host finds the same data folder as the installer."""
     folder.mkdir(parents=True, exist_ok=True)
     env = {"MANGA_LENS_HOME": str(paths.data_dir())}
@@ -57,7 +57,7 @@ def write_launcher(folder: Path, python: str) -> Path:
     for value in (*env.values(), python):
         if any(c in value for c in '"%\'\n\r'):
             raise ValueError(f"unsupported character in path: {value!r}")
-    if sys.platform == "win32":
+    if platform == "win32":
         path = folder / "manga-lens-host.cmd"
         lines = ["@echo off", *(f'set "{k}={v}"' for k, v in env.items()), f'"{python}" -I -m manga_lens.host %*']
         path.write_text("\r\n".join(lines) + "\r\n", encoding="utf-8")
@@ -89,7 +89,7 @@ def _winreg():
 def install(ext_id: str, python: str | None = None, registry=None, platform: str = sys.platform) -> list[str]:
     """Writes launcher and manifest and registers them. Returns where it was registered."""
     folder = native_dir()
-    launcher = write_launcher(folder, python or sys.executable)
+    launcher = write_launcher(folder, python or sys.executable, platform)
     manifest = folder / f"{HOST_NAME}.json"
     manifest.write_text(json.dumps(host_manifest(launcher, ext_id), indent=2), encoding="utf-8")
     done = []

@@ -354,8 +354,11 @@ class TestHostInstall(TempHome):
 
     def test_models_folder_is_passed_on(self):
         with mock.patch.dict(os.environ, {"MANGA_LENS_MODELS": "D:/models"}):
-            text = host_install.write_launcher(self.home, "C:/py/python.exe").read_text()
-        self.assertIn("MANGA_LENS_MODELS=D:/models", text)
+            text = host_install.write_launcher(self.home, "C:/py/python.exe", "win32").read_text()
+            sh = host_install.write_launcher(self.home, "/usr/bin/python3", "linux").read_text()
+        self.assertIn('set "MANGA_LENS_MODELS=D:/models"', text)
+        self.assertIn("MANGA_LENS_MODELS='D:/models'", sh)
+        self.assertTrue(sh.startswith("#!/bin/sh"))
 
 
 if __name__ == "__main__":

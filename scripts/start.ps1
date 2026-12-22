@@ -10,7 +10,7 @@
 .PARAMETER Port
   Port to listen on (default 8777).
 
-.PARAMETER Profile
+.PARAMETER Translator
   Translator preset: fast or quality (default: the [translator] table of the config).
 
 .PARAMETER FakeEngine
@@ -19,7 +19,7 @@
 param(
     [int]$Port = 8777,
     [ValidateSet('', 'fast', 'quality')]
-    [string]$Profile = '',
+    [string]$Translator = '',
     [switch]$FakeEngine
 )
 
@@ -32,7 +32,7 @@ if (-not (Test-Path $python)) {
 }
 
 $serveArgs = @('-m', 'manga_lens', 'serve', '--port', $Port, '--extension-dir', (Join-Path $repo 'extension\src'))
-if ($Profile) { $serveArgs += @('--profile', $Profile) }
+if ($Translator) { $serveArgs += @('--profile', $Translator) }
 if ($FakeEngine) { $serveArgs += '--fake-engine' }
 
 & $python @serveArgs
