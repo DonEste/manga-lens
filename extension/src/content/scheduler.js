@@ -42,6 +42,14 @@
       return job;
     }
 
+    /** Back to prefetch priority: nobody looks at it any more, but it is still wanted. */
+    demote(key) {
+      const job = this.jobs.get(key);
+      if (!job || job.priority === 1) return;
+      job.priority = 1;
+      this.#pump();
+    }
+
     cancel(key) {
       const job = this.jobs.get(key);
       if (!job) return false;

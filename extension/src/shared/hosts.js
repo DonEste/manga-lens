@@ -1,5 +1,6 @@
 // Private-network rules and validation of image URLs that the extension itself downloads.
 import { AppError } from './errors.js';
+import { registrableDomain } from './patterns.js';
 
 export const MAX_BYTES = 30 * 1024 * 1024;
 const LOCAL_SUFFIXES = ['.local', '.localhost', '.internal', '.lan', '.home.arpa'];
@@ -72,8 +73,8 @@ export function isLoopbackHost(host) {
 /**
  * Validates a URL the extension is about to download.
  *  - localPage: the activated page is itself a loopback site, so loopback hosts are allowed (and only those).
- *  - pageUrl:   for public pages, only default ports (or the page's own port) and no http: images on an https: page (a public name that
- *               resolves to a private address would otherwise reach arbitrary local services).
+ *  - pageUrl:   for public pages, only default ports (other ports only on the page's own host and port) and no http: images on an
+ *               https: page (a public name that resolves to a private address would otherwise reach arbitrary local services).
  * @returns {{ok:true,url:URL}|{ok:false,code:string}}
  */
 export function checkImageUrl(urlStr, { localPage, enginePort, pageUrl }) {
@@ -86,11 +87,26 @@ export function checkImageUrl(urlStr, { localPage, enginePort, pageUrl }) {
   if (priv && String(port) === String(enginePort)) return { ok: false, code: 'privateUrl' };
   if (priv) return localPage && isLoopbackHost(u.hostname) ? { ok: true, url: u } : { ok: false, code: 'privateUrl' };
   if (!localPage) {
-    const pagePort = pageUrl ? new URL(pageUrl).port : '';
-    if (u.port && u.port !== '80' && u.port !== '443' && u.port !== pagePort) return { ok: false, code: 'privateUrl' };   // the page's own port is its own business
+    const samePageOrigin = pageUrl && new URL(pageUrl).host === u.host;        // the page can already reach its own origin
+    if (u.port && u.port !== '80' && u.port !== '443' && !samePageOrigin) return { ok: false, code: 'privateUrl' };
     if (u.protocol === 'http:' && pageUrl && new URL(pageUrl).protocol !== 'http:') return { ok: false, code: 'privateUrl' };
   }
   return { ok: true, url: u };
+}
+
+/**
+ * Whether a download of `imageUrl` for a page at `pageUrl` may carry the user's cookies: only for the page's own site
+ * (same host, or the same registrable domain), or when the user allowed it for that site. Otherwise a hostile page could
+ * make the extension send logged-in requests to any other site it may access, with SameSite cookies attached. (pure)
+ */
+export function sendsCookies(imageUrl, pageUrl, { allowed = false } = {}) {
+  if (allowed) return true;
+  try {
+    const a = new URL(imageUrl).hostname.toLowerCase(), b = new URL(pageUrl).hostname.toLowerCase();
+    if (a === b) return true;
+    const base = registrableDomain(a);
+    return !!base && base === registrableDomain(b);
+  } catch { return false; }
 }
 
 const TAIL = '(:[0-9]+)?([/?#]|$)';
@@ -113,10 +129,11 @@ export const STALL_MS = 10_000;
 export const TOTAL_MS = 25_000;
 
 /**
- * Downloads with cookies, a size cap, a check of the final URL (redirects) and two timeouts: no data for STALL_MS,
- * or more than TOTAL_MS overall. Returns a Blob.
+ * Downloads with a size cap, a check of the final URL (redirects) and two timeouts: no data for STALL_MS, or more than
+ * TOTAL_MS overall. Returns a Blob. With `cookies` the first request carries them but may not be redirected (a redirect
+ * could lead to another site, which would get its cookies too); when it is, the redirect is followed without cookies.
  */
-export async function download(url, { signal, validate, maxBytes = MAX_BYTES, tm, stallMs = STALL_MS, totalMs = TOTAL_MS }) {
+export async function download(url, { signal, validate, maxBytes = MAX_BYTES, tm, stallMs = STALL_MS, totalMs = TOTAL_MS, cookies = false }) {
   const ctl = new AbortController();
   let timedOut = false;
   let reader = null;
@@ -130,7 +147,15 @@ export async function download(url, { signal, validate, maxBytes = MAX_BYTES, tm
   try {
     let r;
     try {
-      r = await fetch(url, { signal: ctl.signal, credentials: 'include', redirect: 'follow' });
+      if (cookies) {
+        try {
+          r = await fetch(url, { signal: ctl.signal, credentials: 'include', redirect: 'error' });
+        } catch (e) {
+          if (e?.name === 'AbortError' || timedOut) throw e;
+          r = null;                                      // redirected (or failed): once more, without cookies
+        }
+      }
+      r ??= await fetch(url, { signal: ctl.signal, credentials: 'omit', redirect: 'follow' });
     } catch (e) {
       if (timedOut) throw timeoutError();
       if (e?.name === 'AbortError') throw e;

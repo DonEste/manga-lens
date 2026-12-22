@@ -31,6 +31,8 @@ from . import __version__, paths, profiles
 DEFAULT_PORT = 8777
 MAX_MESSAGE = 64 * 1024            # what the extension sends is tiny
 LOG_LIMIT = 5 * 1024 * 1024
+LOCK_STALE_S = 150          # a lock older than this was left by a host that died
+START_GRACE_S = 120         # a just-spawned engine counts as "starting" this long before it listens
 log = logging.getLogger("manga_lens.host")
 
 
@@ -86,7 +88,10 @@ def _pid_alive(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    return True
+    try:                         # an exited child nobody has reaped yet (a zombie) is not running
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+    except (OSError, IndexError):
+        return True
 
 
 def _process_name(pid: int) -> str:
@@ -111,17 +116,23 @@ def _kill_tree(pid: int) -> None:
                        creationflags=0x08000000)
     else:
         import signal
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
+        try:     # the engine runs in its own session (start_new_session): end the whole group, llama-server included
+            os.killpg(pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
 
 
 def _spawn(args: list[str], log_path: Path) -> int:
     """Starts the engine detached from Chrome and from this host, with its output in `log_path`. Returns the pid."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     if log_path.exists() and log_path.stat().st_size > LOG_LIMIT:
-        os.replace(log_path, log_path.with_suffix(".old.log"))
+        try:
+            os.replace(log_path, log_path.with_suffix(".old.log"))
+        except OSError:
+            pass                 # still open in a lingering process: keep appending
     out = open(log_path, "ab")   # noqa: SIM115 - the child keeps the handle
     try:
         kw: dict = {"stdin": subprocess.DEVNULL, "stdout": out, "stderr": subprocess.STDOUT, "cwd": str(paths.data_dir()),
@@ -183,13 +194,64 @@ class EngineControl:
 
     # ---- state
     def _state(self) -> dict | None:
+        """The engine recorded in engine.json, or None. A record whose process is gone, or whose pid now belongs to
+        another program (Windows reuses pids), is stale and is deleted."""
+        path = paths.engine_state_path()
         try:
-            st = json.loads(paths.engine_state_path().read_text(encoding="utf-8"))
+            st = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
         if not isinstance(st, dict) or not isinstance(st.get("pid"), int) or not isinstance(st.get("port"), int):
             return None
-        return st if self.sys.alive(st["pid"]) else None
+        if self.sys.alive(st["pid"]) and self.sys.name(st["pid"]).startswith("python"):
+            return st
+        path.unlink(missing_ok=True)
+        return None
+
+    def _record_start(self, pid: int, profile: str) -> None:
+        """Marks a just-spawned engine as starting until `serve` replaces the record with its own."""
+        path = paths.engine_state_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        rec = {"pid": pid, "port": self.port, "profile": profile, "owner": "host", "starting": self.sys.clock()}
+        tmp = path.with_suffix(".host.tmp")
+        tmp.write_text(json.dumps(rec), encoding="utf-8")
+        os.replace(tmp, path)
+
+    def _last_error(self) -> str | None:
+        try:
+            msg = json.loads(paths.engine_error_path().read_text(encoding="utf-8")).get("message")
+        except (OSError, ValueError, AttributeError):
+            return None
+        return str(msg)[:300] if msg else None
+
+    def _locked(self):
+        """One start/stop at a time across host processes (two popups, the shortcut and a click)."""
+        host = self
+
+        class Lock:
+            def __enter__(self):
+                path = paths.data_dir() / "host.lock"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                for _ in range(2):
+                    try:
+                        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+                        self.path = path
+                        return self
+                    except FileExistsError:
+                        try:
+                            if time.time() - path.stat().st_mtime > LOCK_STALE_S:
+                                path.unlink(missing_ok=True)
+                                continue
+                        except OSError:
+                            continue
+                        raise HostError("busy", "the engine is already being started or stopped") from None
+                raise HostError("busy", "the engine is already being started or stopped")
+
+            def __exit__(self, *exc):
+                self.path.unlink(missing_ok=True)
+                return False
+        del host
+        return Lock()
 
     def _token(self) -> str:
         from .server.auth import load_or_create_token
@@ -200,10 +262,16 @@ class EngineControl:
         port = st["port"] if st else self.port
         code, health = self.sys.http("GET", port, "/v1/health")
         running = code == 200 and health.get("status") in ("loading", "ready", "error")
+        starting = bool(st) and not running and (
+            not isinstance(st.get("starting"), (int, float)) or self.sys.clock() - st["starting"] < START_GRACE_S)
+        error = None if running or starting else self._last_error()
+        reply_status = health.get("status", "off") if running else ("starting" if starting else ("error" if error else "off"))
         return {
             "ok": True,
             "running": running,
-            "status": health.get("status", "off") if running else ("starting" if st else "off"),
+            "status": reply_status,
+            **({"message": error} if error else {}),
+            "owner": (st or {}).get("owner") if running or starting else None,
             "port": port,
             "profile": health.get("profile") if running else (st or {}).get("profile"),
             "token": self._token(),
@@ -213,20 +281,27 @@ class EngineControl:
         }
 
     # ---- commands
-    def start(self, profile: str) -> dict:
+    def start(self, profile: str, force: bool = False) -> dict:
         if profile not in profiles.names():
             raise HostError("badProfile", f"unknown profile {profile!r}")
         if not self.sys.installed(profiles.model_of(profile)):
             raise HostError("missingModel", f"the {profile} model is not downloaded; run the installer again")
+        with self._locked():
+            return self._start(profile, force)
+
+    def _start(self, profile: str, force: bool) -> dict:
         current = self.status()
         if current["running"] or current["status"] == "starting":
-            if current["profile"] == profile:
-                return current
-            if self._state() is None:
+            if current["owner"] != "host":
                 raise HostError("foreign", "an engine started from a terminal is running; close that window first")
-            self.stop()
-        args = [self.sys.python, "-I", "-m", "manga_lens", "serve", "--port", str(self.port), "--profile", profile]
+            if current["profile"] == profile and not force:
+                return current
+            self._stop()
+        paths.engine_error_path().unlink(missing_ok=True)
+        args = [self.sys.python, "-I", "-m", "manga_lens", "serve", "--port", str(self.port), "--profile", profile,
+                "--owner", "host"]
         pid = self.sys.spawn(args, paths.logs_dir() / "engine.log")
+        self._record_start(pid, profile)
         log.info("engine started, pid %s, profile %s", pid, profile)
         deadline = self.sys.clock() + 20
         while self.sys.clock() < deadline:                 # until it listens (models load afterwards)
@@ -238,9 +313,15 @@ class EngineControl:
         return self.status()
 
     def stop(self) -> dict:
+        with self._locked():
+            return self._stop()
+
+    def _stop(self) -> dict:
         st = self._state()
         if st is None:
             return self.status()
+        if st.get("owner") != "host":
+            raise HostError("foreign", "this engine was started from a terminal; close that window to stop it")
         pid, port = st["pid"], st["port"]
         code, _ = self.sys.http("POST", port, "/v1/shutdown", self._token())
         deadline = self.sys.clock() + (25 if code == 202 else 0)
@@ -248,17 +329,14 @@ class EngineControl:
             self.sys.sleep(0.5)
         if self.sys.alive(pid):
             if not self.sys.name(pid).startswith("python"):
+                paths.engine_state_path().unlink(missing_ok=True)
                 raise HostError("notOurs", "the engine's process id now belongs to another program; not stopping it")
             self.sys.kill(pid)
-            try:
-                paths.engine_state_path().unlink()
-            except OSError:
-                pass
+            paths.engine_state_path().unlink(missing_ok=True)
         return self.status()
 
     def restart(self, profile: str) -> dict:
-        self.stop()
-        return self.start(profile)
+        return self.start(profile, force=True)
 
     def handle(self, msg: dict) -> dict:
         cmd = msg.get("cmd")

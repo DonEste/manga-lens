@@ -74,12 +74,17 @@
       this.batchKeys.clear();
     }
 
-    /** `target` no longer needs its page: a visible job nobody else waits for is cancelled. */
+    /**
+     * `target` no longer needs its page: a visible job nobody else waits for is cancelled, unless "translate
+     * everything" wants it too: then it goes back to the batch's priority.
+     */
     drop(target) {
       const job = this.scheduler.get(target.pageKey);
       if (!job) return;
       job.users?.delete(target);
-      if (!job.users?.size && job.priority === 0) this.scheduler.cancel(target.pageKey);
+      if (job.users?.size || job.priority !== 0) return;
+      if (this.batchKeys.has(target.pageKey)) this.scheduler.demote(target.pageKey);
+      else this.scheduler.cancel(target.pageKey);
     }
 
     cancelAll() { this.scheduler.cancelAll(); }

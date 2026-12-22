@@ -36,3 +36,25 @@ Describe 'Test-SafePath' {
         Test-SafePath $Path | Should -BeFalse
     }
 }
+
+Describe 'Test-NeedsPrivateAcl' {
+    It 'leaves folders inside the user profile alone' {
+        Test-NeedsPrivateAcl 'C:\Users\ana\.manga-lens' 'C:\Users\ana' | Should -BeFalse
+        Test-NeedsPrivateAcl 'c:\users\ANA\code\manga-lens' 'C:\Users\ana\' | Should -BeFalse
+    }
+    It 'protects <Path>' -ForEach @(@{ Path = 'D:\traductor\modelos' }, @{ Path = 'C:\tools\manga-lens' }, @{ Path = 'C:\Users\ana2\x' }) {
+        Test-NeedsPrivateAcl $Path 'C:\Users\ana' | Should -BeTrue
+    }
+}
+
+Describe 'Get-PrivateAclArgumentList' {
+    It 'removes inherited rights and grants only the user, SYSTEM and Administrators, by SID' {
+        $a = Get-PrivateAclArgumentList 'D:\m' 'S-1-5-21-1-2-3-1001'
+        $a[0] | Should -Be 'D:\m'
+        $a | Should -Contain '/inheritance:r'
+        $a | Should -Contain '*S-1-5-21-1-2-3-1001:(OI)(CI)F'
+        $a | Should -Contain '*S-1-5-18:(OI)(CI)F'
+        $a | Should -Contain '*S-1-5-32-544:(OI)(CI)F'
+        ($a | Where-Object { $_ -match '^\*S-' }).Count | Should -Be 3
+    }
+}

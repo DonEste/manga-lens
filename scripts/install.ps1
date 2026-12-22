@@ -10,6 +10,9 @@
     3. downloads the models, verified with SHA-256 (asks before downloading);
     4. registers the native messaging host for Chrome and Edge (current user only, no administrator rights);
     5. checks the installation.
+  Folders outside your user profile (the clone, the data and the models folder) are made private to your account,
+  SYSTEM and Administrators: on other drives Windows lets every local user change files by default, and another account
+  could then put code in the engine that runs as you. Pass -KeepPermissions to leave them as they are.
   Running it again repairs or updates the installation; files already in place are not downloaded again.
   Finally, load the extension once: chrome://extensions > Developer mode > Load unpacked > extension\src.
 
@@ -21,6 +24,9 @@
 
 .PARAMETER DataDir
   Folder for the cache, logs, settings and token. Default: %USERPROFILE%\.manga-lens.
+
+.PARAMETER KeepPermissions
+  Do not change the permissions of the folders.
 
 .PARAMETER Yes
   Do not ask: use the defaults for what was not given and download without confirmation.
@@ -36,6 +42,7 @@ param(
     [ValidateSet('', 'fast', 'quality', 'both')]
     [string]$Translators = '',
     [string]$DataDir,
+    [switch]$KeepPermissions,
     [switch]$Yes
 )
 
@@ -101,9 +108,31 @@ function Save-UserVariable([string]$Name, [string]$Value) {
 }
 
 # ---------------------------------------------------------------- main
+function Test-NeedsPrivateAcl([string]$Path, [string]$UserProfile) {
+    # Folders inside the user profile are private already; elsewhere (D:\, C:\tools) inherited rights let others write.
+    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\') + '\'
+    $userHome = [IO.Path]::GetFullPath($UserProfile).TrimEnd('\') + '\'
+    return -not $full.StartsWith($userHome, [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Get-PrivateAclArgumentList([string]$Path, [string]$UserSid) {
+    # Well-known SIDs, so it works in every Windows language: S-1-5-18 SYSTEM, S-1-5-32-544 Administrators.
+    return @($Path, '/inheritance:r', '/grant:r', "*${UserSid}:(OI)(CI)F", '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/T', '/C', '/Q')
+}
+
+function Protect-Folder {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'interactive installer')]
+    param([string]$Path)
+    if (-not (Test-NeedsPrivateAcl $Path $env:USERPROFILE)) { return }
+    $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    Write-Host "Making $Path private to your account"
+    & icacls.exe @(Get-PrivateAclArgumentList $Path $sid) | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Warning "Could not change the permissions of $Path (icacls exit code $LASTEXITCODE)." }
+}
+
 function Invoke-Installation {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'interactive installer')]
-    param([string]$ModelsDir, [string]$Translators, [string]$DataDir, [bool]$Yes)
+    param([string]$ModelsDir, [string]$Translators, [string]$DataDir, [bool]$KeepPermissions, [bool]$Yes)
     $repo = Split-Path -Parent $PSScriptRoot
     $engine = Join-Path $repo 'engine'
     $venv = Join-Path $engine '.venv'
@@ -133,6 +162,10 @@ function Invoke-Installation {
         $Translators = Read-Choice 'Which ones to download: fast, quality or both' 'both' $Yes
     }
     $profiles = Get-ProfileList $Translators
+    if (-not $KeepPermissions) {
+        New-Item -ItemType Directory -Force -Path $dataHome | Out-Null
+        foreach ($folder in @($repo, $dataHome, $ModelsDir) | Select-Object -Unique) { Protect-Folder $folder }
+    }
 
     # -- Python environment
     $hasNvidia = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
@@ -177,5 +210,5 @@ function Invoke-Installation {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Invoke-Installation -ModelsDir $ModelsDir -Translators $Translators -DataDir $DataDir -Yes $Yes.IsPresent
+    Invoke-Installation -ModelsDir $ModelsDir -Translators $Translators -DataDir $DataDir -KeepPermissions $KeepPermissions.IsPresent -Yes $Yes.IsPresent
 }

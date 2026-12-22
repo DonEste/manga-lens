@@ -28,7 +28,10 @@ let cfgAt = 0;
 let hostDownUntil = 0;
 const HOST_RETRY_MS = 30_000;
 
-/** `local.json` ({"port","token"}), written into the extension folder by `start.ps1`; null if absent or invalid. */
+/**
+ * `local.json` ({"port","token"}), written into the extension folder by `manga-lens serve --extension-dir` (start.ps1
+ * passes it) and removed when that engine stops; null if absent or invalid.
+ */
 async function fromLocalJson() {
   try {
     const r = await fetch(chrome.runtime.getURL('local.json'), { cache: 'no-store' });
@@ -65,10 +68,14 @@ export async function rememberHostState(state) {
   return c;
 }
 
-/** Where the engine listens and its token: local.json (start script), else the native host. */
+/**
+ * Where the engine listens and its token: local.json (start script), else the native host. A forced read (after a
+ * refused token or an unreachable engine) asks the host first, so a local.json left behind by an engine that was
+ * closed abruptly cannot hide the engine started from the popup.
+ */
 export async function readConfig(force = false) {
   if (!force && cfg && Date.now() - cfgAt < 10_000) return cfg;
-  const c = (await fromLocalJson()) ?? (await fromHost(force));
+  const c = force ? ((await fromHost(true)) ?? (await fromLocalJson())) : ((await fromLocalJson()) ?? (await fromHost(false)));
   if (!c) {
     cfg = null;
     throw new AppError('noConfig', t('engineOff'), { wait: true });
@@ -83,22 +90,59 @@ export async function enginePort() {
 }
 
 /** {status: off|loading|ready|error, message?, version?, port?} */
-export async function health() {
+export async function health(retried = false, previous = null) {
   let c;
-  try { c = await readConfig(); } catch (e) { return { status: 'off', message: e.message, noConfig: true }; }
+  try { c = await readConfig(retried); } catch (e) { return { status: 'off', message: e.message, noConfig: true }; }
+  if (previous && c.port === previous.port) return { status: 'off', message: t('engineOff'), port: c.port };   // nothing new to try
   try {
     const r = await fetch(`http://127.0.0.1:${c.port}/v1/health`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     const j = await r.json();
     if (j.status === 'ready' || j.status === 'loading') return { status: j.status, version: j.version, port: c.port, profile: j.profile ?? null };
     return { status: 'error', message: String(j.message || t('errEngineLoadFailed')).slice(0, 200), port: c.port };
   } catch {
+    if (!retried) {                       // maybe it now listens elsewhere (started from the popup): ask once more
+      const again = await health(true, c);
+      if (again.status !== 'off' || again.noConfig) return again;
+    }
     return { status: 'off', message: t('engineOff'), port: c.port };
   }
+}
+
+let verified = '';      // "port:token" of the engine that proved it knows the token
+
+const hex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Checks that whatever listens on the port knows the token (GET /v1/health?nonce= answers an HMAC of the nonce and the
+ * port) before the token or any image is sent to it: a program that took the port while manga-lens was closed gets
+ * neither. Done once per engine; again after the engine was unreachable.
+ */
+export async function verifyEngine(c, { random = (n) => crypto.getRandomValues(new Uint8Array(n)) } = {}) {
+  const id = `${c.port}:${c.token}`;
+  if (verified === id) return;
+  const nonce = hex(random(16));
+  let proof;
+  try {
+    const r = await fetch(`http://127.0.0.1:${c.port}/v1/health?nonce=${nonce}`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    proof = (await r.json())?.proof;
+  } catch {
+    throw new AppError('off', t('engineOff'), { wait: true });
+  }
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(c.token), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const want = hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`manga-lens-proof:${nonce}:${c.port}`)));
+  if (typeof proof !== 'string' || proof !== want) throw new AppError('impostor', t('errImpostor'));
+  verified = id;
 }
 
 async function call(path, init = {}, { retryToken = true } = {}) {
   for (let attempt = 0; ; attempt++) {
     const c = await readConfig(attempt > 0);
+    try {
+      await verifyEngine(c);
+    } catch (e) {
+      if (e.code === 'impostor' && attempt === 0 && retryToken) continue;      // maybe an old token: read it again once
+      throw e;
+    }
     let r;
     try {
       r = await fetch(`http://127.0.0.1:${c.port}${path}`, {
@@ -108,6 +152,7 @@ async function call(path, init = {}, { retryToken = true } = {}) {
       });
     } catch (e) {
       if (e?.name === 'AbortError') throw e;
+      verified = '';                                   // whoever answers next must prove itself again
       throw new AppError('off', t('engineOff'), { wait: true });
     }
     if (r.ok) return r;

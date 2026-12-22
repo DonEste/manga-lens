@@ -17,6 +17,18 @@ export function transform(png, mode = 'frame') {
   return encodePNG(im.w, im.h, rgb);
 }
 
+/**
+ * Identity of an image by its pixels (RGB), not its bytes: the extension re-encodes every image as PNG in Chrome, so the
+ * bytes the engine gets differ from the file the site served, but the pixels are the same.
+ */
+export function pixelHash(png) {
+  const im = decodePNG(png), c = im.channels, rgb = Buffer.alloc(im.w * im.h * 3);
+  for (let i = 0, o = 0; i < im.w * im.h; i++, o += c) {
+    rgb[i * 3] = im.data[o]; rgb[i * 3 + 1] = im.data[c >= 3 ? o + 1 : o]; rgb[i * 3 + 2] = im.data[c >= 3 ? o + 2 : o];
+  }
+  return crypto.createHash('sha1').update(`${im.w}x${im.h}:`).update(rgb).digest('hex').slice(0, 12);
+}
+
 export class MockEngine {
   /** @param {{port:number, token:string, delay?:number, concurrency?:number}} o  delay in seconds */
   constructor({ port, token, delay = 0.15, concurrency = 2 }) {
@@ -46,7 +58,12 @@ export class MockEngine {
     if (origin && !origin.startsWith('chrome-extension://')) return this.#json(res, 403, { error: 'origin_not_allowed', message: 'Origin not allowed' }, cors);
     if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(req.headers.host || '')) return this.#json(res, 403, { error: 'host_not_allowed', message: 'Host not allowed' }, cors);
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-    if (url.pathname === '/v1/health') return this.#json(res, 200, { status: this.status, version: 'mock-1' }, cors);
+    if (url.pathname === '/v1/health') {
+      const nonce = url.searchParams.get('nonce');
+      const proof = nonce && /^[0-9a-f]{32,128}$/.test(nonce)
+        ? crypto.createHmac('sha256', this.token).update(`manga-lens-proof:${nonce}:${this.port}`).digest('hex') : undefined;
+      return this.#json(res, 200, { status: this.status, version: 'mock-1', ...(proof && { proof }) }, cors);
+    }
     if (req.headers.authorization !== `Bearer ${this.token}`) return this.#json(res, 401, { error: 'unauthorized', message: 'Wrong token' }, cors);
     if (url.pathname === '/v1/cancel') { const id = url.searchParams.get('id'); this.cancels.push(id); this.#cancel(id); return this.#json(res, 200, { ok: true }, cors); }
     if (url.pathname === '/v1/glossary') {
@@ -64,7 +81,7 @@ export class MockEngine {
     this.#body(req, (buf) => {
       const r = {
         seq: ++this.seq, id: url.searchParams.get('id'), session: url.searchParams.get('session'), page: url.searchParams.get('page'),
-        priority: Number(url.searchParams.get('priority') ?? 0), hash: crypto.createHash('sha1').update(buf).digest('hex').slice(0, 12),
+        priority: Number(url.searchParams.get('priority') ?? 0), hash: (() => { try { return pixelHash(buf); } catch { return 'not-png'; } })(),
         bytes: buf.length, state: 'queued', tQueued: Date.now(), tStart: 0, tEnd: 0, buf, res, cors, timer: null,
       };
       this.requests.push(r);

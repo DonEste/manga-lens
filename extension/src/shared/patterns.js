@@ -48,6 +48,9 @@ export function hostPattern(urlStr) {
 /**
  * Image server pattern, `https://*.cdn.com/*`; IPs, local names and shared hosting suffixes stay exact.
  * On a public page (`localPage` false) private/IP hosts give null: they are never requested.
+ * Image CDNs often rotate sub-domains (a., b., aa.), hence `*.`. The popup lists every pattern it asks for, and cookies
+ * never go to another site unless the user allows it (shared/hosts.js sendsCookies), so a wide grant does not let a page
+ * make logged-in requests elsewhere.
  */
 export function imagePattern(urlStr, { localPage = false } = {}) {
   const u = parseHttp(urlStr);

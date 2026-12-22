@@ -103,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
             if method == "OPTIONS":
                 return self._preflight()
             if route == "/v1/health" and method == "GET":
-                return self._health()
+                return self._health(params)
             self._authenticate()
             if route == "/v1/translate" and method == "POST":
                 return self._translate(params)
@@ -217,10 +217,19 @@ class Handler(BaseHTTPRequestHandler):
         self._send(204, "text/plain", b"", extra)
 
 
-    def _health(self) -> None:
+    def _health(self, params) -> None:
         app = self.app
+        self._only(params, ("nonce",))
         # Public route: no error text, paths or anything else about this machine.
-        self._json(200, {"status": app.status, "version": getattr(app.engine, "version", None), "profile": app.profile})
+        body = {"status": app.status, "version": getattr(app.engine, "version", None), "profile": app.profile}
+        nonce = params.get("nonce")
+        if nonce is not None:
+            # Proof that this server knows the token, without revealing it: the extension checks it before it sends the
+            # token or any image, so a program that took the port while manga-lens was closed gets neither.
+            if not re.fullmatch(r"[0-9a-f]{32,128}", nonce):
+                raise HttpError(400, "bad_request", "Invalid parameter 'nonce'")
+            body["proof"] = app.proof(nonce)
+        self._json(200, body)
 
     def _shutdown(self, params) -> None:
         """Asks `manga-lens serve` to stop (the native host uses it to stop or restart the engine)."""

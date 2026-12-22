@@ -10,7 +10,7 @@ const $ = (id) => document.getElementById(id);
 const el = {
   engine: $('engine-status'), message: $('message'), toggle: $('toggle'), original: $('original'), counter: $('counter'),
   grant: $('grant'), retry: $('retry'), capture: $('capture'), captureBox: $('capture-box'), siteBox: $('site-box'),
-  auto: $('site-auto'), prefetch: $('site-prefetch'), minSize: $('site-min'), siteMsg: $('site-msg'),
+  auto: $('site-auto'), cookies: $('site-cookies'), prefetch: $('site-prefetch'), minSize: $('site-min'), siteMsg: $('site-msg'),
   batch: $('batch'), batchStatus: $('batch-status'),
   controls: $('engine-controls'), profile: $('engine-profile'), start: $('engine-start'), stop: $('engine-stop'),
 };
@@ -36,6 +36,7 @@ function note(text) {
 let hostState = null;     // last reply of the native host (no token), null when it is not installed
 let engineBusy = false;
 let hostChecked = false;
+let lastHealth = null;    // engine status shown last, to notice it changing
 
 function renderEngineControls() {
   const b = engineButtons(hostState, el.profile.value);
@@ -50,7 +51,7 @@ function renderEngineControls() {
   el.start.hidden = !b.start;
   if (b.start) setText(el.start, msg(b.start));
   el.stop.hidden = !b.stop;
-  el.start.disabled = el.stop.disabled = engineBusy || !!el.profile.selectedOptions[0]?.disabled;
+  el.start.disabled = engineBusy || !!el.profile.selectedOptions[0]?.disabled;
   el.stop.disabled = engineBusy;
 }
 
@@ -94,8 +95,12 @@ async function refreshEngine() {
   try { h = await chrome.runtime.sendMessage({ type: 'engine' }); } catch { h = { status: 'off' }; }
   const status = ['off', 'loading', 'ready', 'error'].includes(h?.status) ? h.status : 'error';
   el.engine.dataset.status = status;
+  if (lastHealth !== null && lastHealth !== status && !engineBusy && hostState) refreshHost();   // the engine started or died
+  lastHealth = status;
+  const failed = status === 'off' && hostState?.status === 'error' && hostState.message;
   setText(el.engine, {
-    off: hostChecked && !hostState ? `${msg('engineOff')} ${msg('hostMissing')}` : msg('engineOff'),
+    off: failed ? msg('engineError', hostState.message)
+      : hostChecked && !hostState ? `${msg('engineOff')} ${msg('hostMissing')}` : msg('engineOff'),
     loading: msg('engineLoading'),
     ready: msg('engineReady'),
     error: h?.message ? msg('engineError', h.message) : msg('engineErrorGeneric'),
@@ -155,7 +160,7 @@ function render(r = aggregate([])) {
   setText(el.original, showingOriginal ? msg('btnTranslation') : msg('btnOriginal'));
   setText(el.counter, counterText(r));
   el.grant.hidden = !active || missingHosts.length === 0;
-  if (!el.grant.hidden) setText(el.grant, msg('btnGrant', missingHosts.map(patternLabel).slice(0, 2).join(', ') + (missingHosts.length > 2 ? '…' : '')));
+  if (!el.grant.hidden) setText(el.grant, msg('btnGrant', missingHosts.map(patternLabel).join(', ')));
   el.retry.hidden = !active || (r.errors === 0 && r.waiting === 0);
   el.captureBox.hidden = !active || !r.tainted;
   const b = batchView(active, r.batch);
@@ -178,6 +183,7 @@ async function loadSite() {
   storedSite = sites[origin] || {};
   el.auto.checked = !!sites[origin]?.auto;
   el.auto.disabled = !siteGranted;
+  el.cookies.checked = !!sites[origin]?.cookies;
   el.prefetch.value = e.prefetch;
   el.minSize.value = e.minSize;
 }
@@ -189,7 +195,7 @@ let storedSite = {};
 const SITE_FIELDS = [['prefetch', el.prefetch, 'sitePrefetch'], ['minSize', el.minSize, 'siteMinSize']];
 
 async function saveSiteForm() {
-  const s = { auto: el.auto.checked };
+  const s = { auto: el.auto.checked, cookies: el.cookies.checked };
   for (const [key, input] of SITE_FIELDS) {
     if (touched.has(key) && input.value !== '') s[key] = Number(input.value);
     else if (storedSite[key] != null) s[key] = storedSite[key];
@@ -205,7 +211,7 @@ async function saveSiteForm() {
 
 el.prefetch.addEventListener('change', () => touched.add('prefetch'));      // registered before the saving listener below
 el.minSize.addEventListener('change', () => touched.add('minSize'));
-for (const input of [el.auto, el.prefetch, el.minSize]) input.addEventListener('change', () => saveSiteForm().catch(() => {}));
+for (const input of [el.auto, el.cookies, el.prefetch, el.minSize]) input.addEventListener('change', () => saveSiteForm().catch(() => {}));
 
 // ---------------------------------------------------------------- actions
 el.toggle.addEventListener('click', () => {

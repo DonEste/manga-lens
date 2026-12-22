@@ -29,7 +29,8 @@
 
     setMessage(message) { this.message = message; this.schedule(); }
 
-    setBatch(progress) { this.batch = progress; this.schedule(); }
+    /** Progress of "translate everything"; a run that ends after translation was switched off reports nothing. */
+    setBatch(progress) { if (!this.isActive()) return; this.batch = progress; this.schedule(); }
 
     /** Forgets what went wrong (before trying again). */
     clearIssues() { this.message = ''; this.missing.clear(); }

@@ -23,10 +23,10 @@
     .badge{position:fixed;left:0;top:0;display:flex;gap:6px;align-items:center;max-width:260px;padding:3px 8px;
       border-radius:12px;font:12px/1.3 system-ui,sans-serif;color:#fff;background:rgba(32,40,64,.85);pointer-events:none;will-change:transform}
     .badge.error{background:rgba(179,38,30,.92)}
-    .spin{flex:none;width:10px;height:10px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s .9s linear infinite}
-    .error .spin{display:none}
-    @keyframes s{to{transform:rotate(360deg)}}
-    @media (prefers-reduced-motion:reduce){.spin{animation:none}}`;
+    .spin{flex:none;width:10px;height:10px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%}
+    .error .spin{display:none}`;
+    // No CSS animation or transition inside the closed root: document.getAnimations() would hand the page an element in
+    // it, and from there the root (getRootNode) and the translated images.
 
   /** A badge over an element ("working", "waiting", an error). */
   class Badge {

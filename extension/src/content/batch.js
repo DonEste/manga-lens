@@ -15,6 +15,7 @@
   const TURN_WAIT_MS = 6000;        // a reader that has not changed by then is at its last page
   const SETTLE_MS = 700;            // after a change: let the reader finish swapping pictures
   const LOADING_GRACE_MS = 4000;    // a picture still loading after this is not waited for
+  const UNTRACKED_GRACE_MS = 8000;  // an eligible picture the translator has not taken by then never will (too small, unreadable)
   const PAGE_TIMEOUT_MS = 180_000;  // one page (the engine may also be loading its models: see WAITING_TIMEOUT_MS)
   const WAITING_TIMEOUT_MS = 300_000;
   const POLL_MS = 250;
@@ -127,14 +128,17 @@
         const screen = this.#onScreen();
         const elapsed = this.page.now() - start;
         const states = screen.shown.map(({ el, key }) => { const tg = this.targets.get(el); return tg && tg.key === key ? tg.phase : 'new'; });
+        screen.translated = screen.shown.filter((_, i) => states[i] === 'ready').map((s) => s.key);
         const waiting = states.includes('waiting');
-        const done = screen.shown.length > 0 && states.every((p) => p === 'ready' || p === 'error') && (screen.loading === 0 || elapsed > LOADING_GRACE_MS);
+        const settled = (p) => p === 'ready' || p === 'error' || (p === 'new' && elapsed > UNTRACKED_GRACE_MS);
+        const done = screen.shown.length > 0 && states.every(settled) && (screen.loading === 0 || elapsed > LOADING_GRACE_MS);
         if (done) {
           this.state.errors += states.filter((p) => p === 'error').length;
           return screen;
         }
         if (elapsed > (waiting ? WAITING_TIMEOUT_MS : PAGE_TIMEOUT_MS)) return screen;      // give up on this page, keep going
-        if (screen.shown.length === 0 && screen.loading === 0 && elapsed > LOADING_GRACE_MS) return screen;
+        // nothing translatable on screen (or only pictures that never finish loading, like a tainted canvas)
+        if (screen.shown.length === 0 && elapsed > LOADING_GRACE_MS) return screen;
         await this.page.sleep(POLL_MS);
       }
     }
@@ -164,20 +168,28 @@
     }
 
     async #paged() {
-      const seen = new Set();
+      const seen = new Set();          // every picture shown so far (a repeat means the reader went round)
+      const translated = new Set();    // the ones that were translated: the count the user sees
       let dir = 'left';
       for (let i = 0; i < MAX_PAGES; i++) {
         const screen = await this.#settle();
         if (!screen) return;
         for (const k of screen.keys) seen.add(k);
-        this.state.pages = seen.size;
+        for (const k of screen.translated ?? []) translated.add(k);
+        this.state.pages = translated.size;
         this.#report();
         let next = await this.#turn(dir, screen);
-        if (i === 0 && next && wentBack(screen.url, next.url)) {
-          // This reader goes forward with the other arrow: back to where we started, then one page forward.
-          dir = opposite(dir);
-          next = await this.#turn(dir, next);
-          next = next && await this.#turn(dir, next);
+        if (i === 0) {
+          if (next && wentBack(screen.url, next.url)) {
+            // This reader goes forward with the other arrow: back to where we started, then one page forward.
+            dir = opposite(dir);
+            next = await this.#turn(dir, next);
+            next = next && await this.#turn(dir, next);
+          } else if (!next && this.#alive()) {
+            // Nothing happened: maybe the first page of a reader that goes forward with the other arrow.
+            dir = opposite(dir);
+            next = await this.#turn(dir, screen);
+          }
         }
         if (!next || nothingNew(next.keys, seen)) return;
       }

@@ -215,7 +215,9 @@ test('public pages: only default ports, no http images on https pages, final URL
   assert.equal(v('http://cdn.com/a.jpg', o).ok, false);
   assert.ok(v('http://cdn.com/a.jpg', { ...o, pageUrl: 'http://reader.com/' }).ok);
   assert.equal(v('http://cdn.com:3000/a.jpg', { ...o, pageUrl: 'http://reader.com/' }).ok, false);
-  assert.ok(v('http://cdn.com:3000/a.jpg', { ...o, pageUrl: 'http://reader.com:3000/' }).ok);          // the page's own port
+  assert.ok(v('http://reader.com:3000/a.jpg', { ...o, pageUrl: 'http://reader.com:3000/' }).ok);       // the page's own origin
+  assert.equal(v('http://cdn.com:3000/a.jpg', { ...o, pageUrl: 'http://reader.com:3000/' }).ok, false, 'another host on that port');
+  assert.equal(v('http://lh.reader.com:3000/a.jpg', { ...o, pageUrl: 'http://reader.com:3000/' }).ok, false, 'not even a sub-domain');
   const loc = { localPage: true, enginePort: 8777, pageUrl: 'http://reader.localhost:5000/' };
   assert.ok(v('http://127.0.0.1:5000/a.png', loc).ok);
   assert.equal(v('http://192.168.1.2/a.png', loc).ok, false);       // a loopback page does not unlock the LAN
@@ -265,4 +267,35 @@ test('private block rules: loopback allowance is separate, other ranges stay blo
   const a = privateBlockRules(8777, 'ext', false), b = privateBlockRules(8777, 'ext', true);
   assert.equal(b.length, a.length + 1);
   assert.ok(b.at(-1).condition.regexFilter.includes('localhost'));
+});
+
+test('cookies go only to the page\'s own site, unless the user allowed it for that site', async () => {
+  const { sendsCookies } = await load('shared/hosts.js');
+  assert.equal(sendsCookies('https://img.reader.com/1.jpg', 'https://reader.com/c/1'), true);
+  assert.equal(sendsCookies('https://reader.com/1.jpg', 'https://www.reader.com/'), true);
+  assert.equal(sendsCookies('https://cdn.other.net/1.jpg', 'https://reader.com/'), false);
+  assert.equal(sendsCookies('https://mail.google.com/x.png', 'https://evil.example/'), false);
+  assert.equal(sendsCookies('https://a.github.io/1.jpg', 'https://b.github.io/'), false, 'shared hosting suffixes are not one site');
+  assert.equal(sendsCookies('http://127.0.0.1:8099/1.png', 'http://127.0.0.1:8099/r'), true);
+  assert.equal(sendsCookies('https://cdn.other.net/1.jpg', 'https://reader.com/', { allowed: true }), true);
+  assert.equal(sendsCookies('nonsense', 'https://reader.com/'), false);
+});
+
+test('download: cookies only on a request that is not redirected; a redirect is followed without them', async () => {
+  const { download } = await load('shared/hosts.js');
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push([init.credentials, init.redirect]);
+    if (init.redirect === 'error') throw new TypeError('Failed to fetch');           // the server answered with a redirect
+    return new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'Content-Type': 'image/png' } });
+  };
+  try {
+    const ok = () => ({ ok: true });
+    await download('https://img.reader.com/1.png', { validate: ok, tm: (k) => k, cookies: true });
+    assert.deepEqual(calls, [['include', 'error'], ['omit', 'follow']]);
+    calls.length = 0;
+    await download('https://cdn.other.net/1.png', { validate: ok, tm: (k) => k });
+    assert.deepEqual(calls, [['omit', 'follow']]);
+  } finally { globalThis.fetch = realFetch; }
 });

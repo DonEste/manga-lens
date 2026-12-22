@@ -105,5 +105,5 @@
     return h.toString(16).padStart(8, '0');
   }
 
-  provide('tiles.js', { isTall, rowRanges, snapCut, planTiles, tileOrder, layoutSlices, fnv1a, BLANK_MAX });
+  provide('tiles.js', { isTall, TALL_RATIO, rowRanges, snapCut, planTiles, tileOrder, layoutSlices, fnv1a, BLANK_MAX });
 })(globalThis);

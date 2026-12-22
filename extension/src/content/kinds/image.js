@@ -4,8 +4,8 @@
   const ML = root.__mangaLens;
   if (!ML) throw new Error('manga-lens: content/wiring.js must be loaded first (see background/content-files.js)');
   const { use } = ML;
-  const { kinds, NOT_READY, SiblingView, painters, canvasToBlob, LIMITS, isTall } =
-    use('kinds/image.js', 'kinds', 'NOT_READY', 'SiblingView', 'painters', 'canvasToBlob', 'LIMITS', 'isTall');
+  const { kinds, NOT_READY, SiblingView, painters, canvasToBlob, LIMITS, isTall, TALL_RATIO } =
+    use('kinds/image.js', 'kinds', 'NOT_READY', 'SiblingView', 'painters', 'canvasToBlob', 'LIMITS', 'isTall', 'TALL_RATIO');
 
   const urlOf = (img) => img.currentSrc || img.src;
 
@@ -46,8 +46,10 @@
       const url = env.tweaks.lazyUrl(el);
       if (!url) return null;
       if (el.complete && el.naturalWidth) return Math.max(el.naturalWidth, el.naturalHeight) >= LIMITS.MIN_NATURAL && !isTall(el.naturalWidth, el.naturalHeight) ? url : null;
+      // Not loaded yet: only its box is known. A box much taller than wide may be a webtoon strip, which is cut into
+      // tiles when shown (a different page key): translating it whole ahead would be wasted, so leave it for then.
       const r = el.getBoundingClientRect();
-      return r.width >= env.settings.minSize && r.height >= env.settings.minSize ? url : null;
+      return r.width >= env.settings.minSize && r.height >= env.settings.minSize && r.height <= TALL_RATIO * r.width ? url : null;
     },
   });
 })(globalThis);

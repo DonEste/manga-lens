@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHmac } from 'node:crypto';
 import { SRC } from './helpers.mjs';
 
 let copies = 0;
@@ -32,6 +33,12 @@ function browser({ local = null, host = null, engine = () => json(200, { status:
   globalThis.fetch = async (url, init = {}) => {
     url = String(url);
     if (url.endsWith('/local.json')) return local ? json(200, local) : new Response('', { status: 404 });
+    const proving = /\/v1\/health\?nonce=([0-9a-f]+)$/.exec(url);
+    if (proving) {                                     // the real engine proves it knows the token (b.key)
+      b.proofs = (b.proofs ?? 0) + 1;
+      const port = new URL(url).port;
+      return json(200, { status: 'ready', proof: createHmac('sha256', b.key ?? TOKEN).update(`manga-lens-proof:${proving[1]}:${port}`).digest('hex') });
+    }
     b.requests.push({ url, auth: init.headers?.Authorization ?? null, method: init.method ?? 'GET' });
     return engine(url, init);
   };
@@ -102,6 +109,7 @@ test('requests carry the token; a 401 re-reads the configuration once, then repo
   const e = await fresh();
   assert.deepEqual(await e.getGlossary(), { terms: { a: 'b' } });
   token = 'tok-rotated-987654';                                             // the engine was restarted with a new token
+  b.key = token;
   assert.deepEqual(await e.getGlossary(), { terms: { a: 'b' } });
   assert.equal(b.requests.at(-1).auth, `Bearer ${token}`);
   const stuck = browser({ local: { token: TOKEN }, engine: () => json(401, { error: 'unauthorized' }) });
@@ -135,4 +143,35 @@ test('cancel never throws; putGlossary sends JSON', async () => {
   assert.ok(b.requests[0].url.endsWith('/v1/cancel?id=a%20b'));
   await e.putGlossary({ x: 'y' });
   assert.equal(b.requests[1].method, 'PUT');
+});
+
+test('toPng: every image becomes a PNG drawn by the browser; undecodable or huge ones are refused', async () => {
+  globalThis.chrome = { i18n: { getMessage: (k) => k } };
+  const { toPng, MAX_PIXELS } = await import(`${pathToFileURL(path.join(SRC, 'background/reencode.js')).href}`);
+  const drawn = [];
+  let closed = 0;
+  const canvas = (w, h) => ({ getContext: () => ({ drawImage: (b) => drawn.push([b.tag, w, h]) }), convertToBlob: async (o) => new Blob(['png'], { type: o.type }) });
+  const bitmap = (w, h) => ({ tag: 'bmp', width: w, height: h, close: () => { closed++; } });
+  const out = await toPng(new Blob(['jpeg']), { decode: async () => bitmap(600, 840), canvas });
+  assert.equal(out.type, 'image/png');
+  assert.deepEqual(drawn, [['bmp', 600, 840]]);
+  await assert.rejects(toPng(new Blob(['x']), { decode: async () => { throw new DOMException('bad', 'InvalidStateError'); }, canvas }), (e) => e.code === 'format');
+  await assert.rejects(toPng(new Blob(['x']), { decode: async () => bitmap(10_000, MAX_PIXELS / 10_000 + 1), canvas }), (e) => e.code === 'tooBig');
+  await assert.rejects(toPng(new Blob(['x']), { decode: async () => bitmap(0, 0), canvas }), (e) => e.code === 'format');
+  assert.equal(closed, 3, 'every decoded bitmap is released');
+});
+
+test('the engine must prove it knows the token before the token or an image is sent to it', async () => {
+  const b = browser({ local: { token: TOKEN }, engine: () => json(200, { terms: {} }) });
+  b.key = 'a-different-token-0000';                                         // a program that took the port
+  const e = await fresh();
+  await assert.rejects(e.getGlossary(), (err) => err.code === 'impostor');
+  assert.equal(b.requests.filter((r) => r.auth).length, 0, 'the token was never sent');
+  b.key = TOKEN;                                                            // the real engine is back
+  await e.getGlossary();
+  await e.getGlossary();
+  assert.equal(b.requests.filter((r) => r.auth).length, 2);
+  const proofs = b.proofs;
+  await e.verifyEngine({ port: 8777, token: TOKEN });
+  assert.equal(b.proofs, proofs, 'checked once per engine, not on every request');
 });

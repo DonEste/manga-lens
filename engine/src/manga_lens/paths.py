@@ -33,6 +33,11 @@ def logs_dir() -> Path:
     return data_dir() / "logs"
 
 
+def engine_error_path() -> Path:
+    """Why the last engine started by the host failed to load (read by the native host for the popup)."""
+    return data_dir() / "engine-error.json"
+
+
 def engine_state_path() -> Path:
     """{pid, port, profile} of the running `manga-lens serve`; written at start, removed at exit."""
     return data_dir() / "engine.json"

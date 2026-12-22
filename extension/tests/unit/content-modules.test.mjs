@@ -437,3 +437,17 @@ test('PageRunner: a page switched off while the result is decoded leaves nothing
   await assert.rejects(runner.run({ priority: 0, order: 0, signal: {} }, jobSpec()), { name: 'AbortError' });
   assert.equal(cache.size, 0);
 });
+
+test('wiring: a page element named __mangaLens (DOM clobbering) is not taken for the namespace', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { SRC } = await import('./helpers.mjs');
+  const source = fs.readFileSync(path.join(SRC, 'content/wiring.js'), 'utf8');
+  const clobbered = Object.create({ __mangaLens: { localName: 'form', main: 'not ours' } });     // like a named property on window
+  new Function('globalThis', 'self', source)(clobbered, clobbered);
+  assert.equal(typeof clobbered.__mangaLens.provide, 'function');
+  assert.equal(clobbered.__mangaLens.main, undefined);
+  const again = clobbered.__mangaLens;
+  new Function('globalThis', 'self', source)(clobbered, clobbered);                        // injected a second time
+  assert.equal(clobbered.__mangaLens, again, 'our own namespace is reused');
+});

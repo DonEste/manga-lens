@@ -94,7 +94,7 @@ test('tiled: the first strip stands for the page, the others ask for it to be ch
   const rechecked = [];
   const env = { recheck: (el) => rechecked.push(el) };
   const id = tiled.identify(a, env);
-  assert.equal(id.key, 't:blob:p0|blob:p1|blob:p2');
+  assert.equal(id.key, 's:blob:p0|blob:p1|blob:p2');
   assert.deepEqual(id.tiles, [a, b, c]);
   assert.equal(tiled.identify(b, env), null);
   assert.equal(tiled.identify(c, env), null);
@@ -324,4 +324,73 @@ test('sound: a short falling thump', async () => {
   assert.equal(e.start, 10);
   assert.ok(e.end - e.start <= 0.6);
   assert.ok(THUMP.from > THUMP.to && THUMP.peak <= 1);
+});
+
+// ------------------------------------------------------------------ fixes from the review
+test('batch, paged: started on the first page of a left-to-right reader, it tries the other arrow', async () => {
+  const r = reader({ pages: 4, start: 1, forward: 'ArrowRight' });
+  const summary = await r.runner().start();
+  assert.equal(r.presses[0], 'ArrowLeft');
+  assert.ok(r.presses.slice(1).every((k) => k === 'ArrowRight'));
+  assert.equal(r.index, 3, 'reached the last page');
+  assert.equal(summary.pages, 4);
+});
+
+test('batch, paged: pictures the translator never takes do not hold it for minutes, and are not counted', async () => {
+  const r = reader({ pages: 3 });
+  const summary = await r.runner({ targets: { get: () => null } }).start();
+  assert.equal(summary.pages, 0, 'nothing was translated');
+  assert.ok(r.clock < 60_000, `took ${r.clock} ms of page time`);
+});
+
+test('batch, paged: a picture that never finishes loading (tainted canvas) does not hold it either', async () => {
+  const r = reader({ pages: 2 });
+  const summary = await r.runner({ kinds: { of: () => ({ identify: () => ML.NOT_READY, eligible: () => true }) } }).start();
+  assert.equal(summary.pages, 0);
+  assert.ok(r.clock < 60_000, `took ${r.clock} ms of page time`);
+});
+
+test('PageJobs: a batch page that a visible picture joined and left goes back to the batch instead of being cancelled', async () => {
+  const j = jobsWith((job) => new Promise((_, reject) => job.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))));
+  j.jobs.batch([{ pageKey: 'b1' }]);
+  const target = { pageKey: 'b1' };
+  j.jobs.request({ pageKey: 'b1' }, target, 0);
+  assert.equal(j.jobs.scheduler.get('b1').priority, 0, 'promoted while shown');
+  j.jobs.drop(target);
+  assert.equal(j.jobs.has('b1'), true, 'still wanted by the batch');
+  assert.equal(j.jobs.scheduler.get('b1').priority, 1);
+  const other = { pageKey: 'v1' };
+  j.jobs.request({ pageKey: 'v1' }, other, 0);
+  j.jobs.drop(other);
+  assert.equal(j.jobs.has('v1'), false, 'a page only the screen wanted is cancelled');
+  j.jobs.cancelBatch();
+});
+
+test('tiled: a strip is never prefetched on its own, also while its page is still loading', () => {
+  const tiled = ML.kinds.get('tiled');
+  const env = { tweaks: { lazyUrl: (el) => el.currentSrc }, settings: { minSize: 100 } };
+  const [loading] = stripsPage({ complete: false });
+  assert.equal(tiled.prefetchCandidate(loading, env), null);
+  const [loaded] = stripsPage();
+  assert.equal(tiled.prefetchCandidate(loaded, env), null);
+});
+
+test('image: a lazy picture whose box looks like a webtoon strip is left for when it is shown', () => {
+  const image = ML.kinds.get('image');
+  const env = { tweaks: { lazyUrl: () => 'https://cdn.example/1.jpg' }, settings: { minSize: 300 } };
+  const lazy = (w, h) => ({ complete: false, naturalWidth: 0, getBoundingClientRect: () => box(0, 2000, w, h) });
+  assert.equal(image.prefetchCandidate(lazy(700, 1000), env), 'https://cdn.example/1.jpg');
+  assert.equal(image.prefetchCandidate(lazy(700, 9000), env), null);
+});
+
+test('status: progress of a run that ends after translation was switched off is dropped', () => {
+  let active = true;
+  const sent = [];
+  const s = new ML.StatusReporter({ bus: { send: (m) => sent.push(m) }, counts: () => ({}), isActive: () => active });
+  s.setBatch({ running: true, pages: 1 });
+  assert.deepEqual(s.batch, { running: true, pages: 1 });
+  s.stop();
+  active = false;
+  s.setBatch({ running: false, pages: 5 });
+  assert.equal(s.batch, null);
 });

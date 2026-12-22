@@ -9,7 +9,14 @@
 // The one list of content scripts (and their order) lives in background/content-files.js.
 (function (root) {
   'use strict';
-  const ML = (root.__mangaLens ??= {});
+  // Our own property only: an element with id="__mangaLens" in the page would otherwise be found by named access on
+  // window, and the page could break the extension on itself. A namespace from an earlier injection carries the mark.
+  const MARK = Symbol.for('manga-lens.namespace');
+  let ML = Object.hasOwn(root, '__mangaLens') ? root.__mangaLens : null;
+  if (!ML || typeof ML !== 'object' || ML[MARK] !== true) {
+    ML = { [MARK]: true };
+    Object.defineProperty(root, '__mangaLens', { value: ML, writable: true, configurable: true, enumerable: false });
+  }
 
   function provide(file, exports) {
     for (const [name, value] of Object.entries(exports)) ML[name] = value;

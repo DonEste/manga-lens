@@ -1,4 +1,9 @@
-"""Image validation, decoding and encoding for the HTTP boundary."""
+"""Image validation, decoding and encoding for the HTTP boundary.
+
+Only PNG is accepted. The extension decodes every page image in Chrome's sandboxed image decoder and re-encodes it as
+PNG before sending it, so this process never parses JPEG, WebP or AVIF bytes chosen by a web page, and Pillow is told to
+try no decoder but PNG's.
+"""
 from __future__ import annotations
 
 import io
@@ -14,23 +19,26 @@ MAX_PIXELS = 60_000_000
 
 MAX_WEBP_SIDE = 16383
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP", "AVIF"}
+ALLOWED_FORMATS = ("PNG",)
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 WEBP_QUALITY = 92
 
 
 def inspect_image(data: bytes) -> tuple[int, int]:
+    if not data.startswith(PNG_SIGNATURE):
+        raise HttpError(415, "unsupported_format", "Only PNG images are accepted")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS) as im:
                 fmt, (width, height) = im.format, im.size
     except Image.DecompressionBombError:
         raise HttpError(413, "image_too_large", "The image has too many pixels") from None
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError):
-        raise HttpError(415, "unsupported_format", "Unrecognised image (JPEG, PNG, WebP and AVIF are supported)") from None
+        raise HttpError(415, "unsupported_format", "Unrecognised image (only PNG is accepted)") from None
     if fmt not in ALLOWED_FORMATS:
-        raise HttpError(415, "unsupported_format", "Unsupported format (JPEG, PNG, WebP and AVIF are supported)")
+        raise HttpError(415, "unsupported_format", "Only PNG images are accepted")
     if width * height > MAX_PIXELS:
         raise HttpError(413, "image_too_large", "The image exceeds 60 megapixels")
     return width, height
@@ -40,7 +48,7 @@ def decode_image(data: bytes) -> np.ndarray:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            with Image.open(io.BytesIO(data)) as im:
+            with Image.open(io.BytesIO(data), formats=ALLOWED_FORMATS) as im:
                 im.load()
                 im = ImageOps.exif_transpose(im)
                 if im.mode in ("RGBA", "LA", "PA", "RGBa", "La") or "transparency" in im.info:

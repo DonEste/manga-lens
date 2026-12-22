@@ -87,6 +87,24 @@ class TestShutdownRoute(Base):
         self.assertEqual(self.request("POST", "/v1/shutdown").status, 202)
         self.assertTrue(self.srv.stop_requested.is_set())
 
+    def test_health_proves_the_token_without_revealing_it(self):
+        import hashlib
+        import hmac
+
+        from .test_server import TOKEN
+        nonce = "ab" * 16
+        r = self.request("GET", f"/v1/health?nonce={nonce}", token=False)
+        self.assertEqual(r.status, 200)
+        body = json.loads(r.body)
+        want = hmac.new(TOKEN.encode(), f"manga-lens-proof:{nonce}:{self.port}".encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(body["proof"], want)
+        self.assertNotIn(TOKEN, r.body.decode())
+        other = json.loads(self.request("GET", "/v1/health?nonce=" + "cd" * 16, token=False).body)["proof"]
+        self.assertNotEqual(other, want, "a different nonce, a different proof")
+        for bad in ("short", "ZZ" * 16, "a" * 200):
+            self.assertEqual(self.request("GET", f"/v1/health?nonce={bad}", token=False).status, 400)
+        self.assertNotIn("proof", json.loads(self.request("GET", "/v1/health", token=False).body))
+
     def test_shutdown_from_a_web_page_is_refused(self):
         r = self.request("POST", "/v1/shutdown", hdr={"Origin": "https://evil.example"})
         self.assertEqual(r.status, 403)
@@ -140,10 +158,15 @@ class FakeMachine:
         if self.dies_at_once:
             return pid
         profile = args[args.index("--profile") + 1]
+        owner = args[args.index("--owner") + 1] if "--owner" in args else "terminal"
         self.procs[pid] = {"port": int(args[args.index("--port") + 1]), "profile": profile}
-        paths.engine_state_path().parent.mkdir(parents=True, exist_ok=True)
-        paths.engine_state_path().write_text(json.dumps({"pid": pid, "port": 8777, "profile": profile}))
+        self.serve_writes_state = lambda: self.write_state(pid, profile, owner)
         return pid
+
+    def write_state(self, pid, profile, owner):
+        """What `manga-lens serve` writes once it listens."""
+        paths.engine_state_path().parent.mkdir(parents=True, exist_ok=True)
+        paths.engine_state_path().write_text(json.dumps({"pid": pid, "port": 8777, "profile": profile, "owner": owner}))
 
     def kill(self, pid):
         self.killed.append(pid)
@@ -154,6 +177,9 @@ class FakeMachine:
         if not live:
             return 0, {}
         if route == "/v1/health":
+            if getattr(self, "serve_writes_state", None):         # the engine listens: serve records itself
+                self.serve_writes_state()
+                self.serve_writes_state = None
             return 200, {"status": "loading", "profile": live[0]["profile"]}
         if route == "/v1/shutdown":
             self.shutdowns += 1
@@ -186,7 +212,8 @@ class TestEngineControl(TempHome):
         st = self.ctl.start("quality")
         self.assertTrue(st["running"])
         self.assertEqual(st["profile"], "quality")
-        self.assertEqual(self.m.spawned, [["py", "-I", "-m", "manga_lens", "serve", "--port", "8777", "--profile", "quality"]])
+        self.assertEqual(self.m.spawned, [["py", "-I", "-m", "manga_lens", "serve", "--port", "8777", "--profile", "quality",
+                                           "--owner", "host"]])
 
     def test_start_with_the_same_profile_does_nothing(self):
         self.ctl.start("fast")
@@ -217,17 +244,57 @@ class TestEngineControl(TempHome):
         self.ctl.start("fast")
         self.m.ignores_shutdown = True
         self.m.names[100] = "notepad.exe"
-        with self.assertRaises(host.HostError) as cm:
-            self.ctl.stop()
-        self.assertEqual(cm.exception.code, "notOurs")
+        self.ctl.stop()
+        self.assertEqual(self.m.killed, [])
+
+    def test_a_reused_pid_never_leaves_the_engine_stuck_in_starting(self):
+        # the engine was killed from Task Manager (engine.json left behind) and Windows gave its pid to chrome.exe
+        self.m.write_state(555, "fast", "host")
+        self.m.procs[555] = {"port": 1, "profile": None}
+        self.m.names[555] = "chrome.exe"
+        self.assertEqual(self.ctl.status()["status"], "off")
+        self.assertFalse(paths.engine_state_path().exists(), "the stale record is deleted")
+        self.assertTrue(self.ctl.start("fast")["running"])
         self.assertEqual(self.m.killed, [])
 
     def test_an_engine_started_from_a_terminal_is_left_alone(self):
-        self.m.procs[7] = {"port": 8777, "profile": None}           # running, but it wrote no state file
+        self.m.procs[7] = {"port": 8777, "profile": None}
+        self.m.write_state(7, None, "terminal")                     # serve always records itself, owner "terminal"
+        for action in (lambda: self.ctl.start("fast"), lambda: self.ctl.start("quality"), self.ctl.stop,
+                       lambda: self.ctl.restart("fast")):
+            with self.assertRaises(host.HostError) as cm:
+                action()
+            self.assertEqual(cm.exception.code, "foreign")
+        self.assertEqual((self.m.spawned, self.m.killed, self.m.shutdowns), ([], [], 0))
+
+    def test_a_just_spawned_engine_counts_as_starting_until_the_grace_ends(self):
+        self.m.procs[300] = {"port": 9, "profile": "fast"}          # alive, not listening on 8777 yet
+        self.ctl._record_start(300, "fast")
+        st = self.ctl.status()
+        self.assertEqual((st["status"], st["owner"]), ("starting", "host"))
+        self.m.t += host.START_GRACE_S + 1
+        self.assertEqual(self.ctl.status()["status"], "off")
+
+    def test_a_load_failure_is_reported_until_the_next_start(self):
+        paths.engine_error_path().parent.mkdir(parents=True, exist_ok=True)
+        paths.engine_error_path().write_text(json.dumps({"message": "model file is damaged", "at": 1}))
+        st = self.ctl.status()
+        self.assertEqual((st["status"], st["message"]), ("error", "model file is damaged"))
+        self.ctl.start("fast")
+        self.assertFalse(paths.engine_error_path().exists())
+        self.assertNotIn("message", self.ctl.status())
+
+    def test_only_one_start_or_stop_at_a_time(self):
+        lock = paths.data_dir() / "host.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        lock.write_text("")
         with self.assertRaises(host.HostError) as cm:
             self.ctl.start("fast")
-        self.assertEqual(cm.exception.code, "foreign")
-        self.assertEqual((self.m.spawned, self.m.killed, self.m.shutdowns), ([], [], 0))
+        self.assertEqual(cm.exception.code, "busy")
+        old = os.path.getmtime(lock) - host.LOCK_STALE_S - 5        # left by a host that died
+        os.utime(lock, (old, old))
+        self.assertTrue(self.ctl.start("fast")["running"])
+        self.assertFalse(lock.exists(), "released after the command")
 
     def test_stop_when_nothing_runs(self):
         self.assertFalse(self.ctl.stop()["running"])
@@ -237,6 +304,7 @@ class TestEngineControl(TempHome):
         paths.engine_state_path().parent.mkdir(parents=True, exist_ok=True)
         paths.engine_state_path().write_text(json.dumps({"pid": 4242, "port": 8777, "profile": "fast"}))
         self.assertEqual(self.ctl.status()["status"], "off")
+        self.assertFalse(paths.engine_state_path().exists())
         self.assertEqual(len(self.ctl.start("quality") and self.m.spawned), 1)
 
     def test_a_missing_model_or_unknown_profile_is_refused(self):
@@ -455,3 +523,53 @@ class TestProcessHelpers(TempHome):
             s.bind(("127.0.0.1", 0))
             free = s.getsockname()[1]
         self.assertEqual(host._http("GET", free, "/v1/health", timeout=1), (0, {}))
+
+
+class TestServeRecords(TempHome):
+    """What `manga-lens serve` leaves for the native host: its owner while it runs, its load error, no stale local.json."""
+
+    def _serve(self, *extra):
+        import threading
+
+        from manga_lens import cli
+        result = {}
+        t = threading.Thread(target=lambda: result.setdefault("code", cli.main(
+            ["serve", "--fake-engine", "--delay", "0", "--port", "0", *extra])), daemon=True)
+        t.start()
+        return t, result
+
+    def _wait(self, cond, timeout=20):
+        import time
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            if cond():
+                return True
+            time.sleep(0.05)
+        return False
+
+    def test_a_host_engine_records_its_owner_and_removes_its_local_json_on_exit(self):
+        ext = self.home / "ext"
+        t, result = self._serve("--owner", "host", "--extension-dir", str(ext))
+        self.assertTrue(self._wait(lambda: paths.engine_state_path().exists() and (ext / "local.json").exists()))
+        st = json.loads(paths.engine_state_path().read_text())
+        self.assertEqual(st["owner"], "host")
+        token = paths.token_path().read_text().strip()
+        self.assertEqual(host._http("POST", st["port"], "/v1/shutdown", token)[0], 202)
+        t.join(20)
+        self.assertEqual(result.get("code"), 0)
+        self.assertFalse(paths.engine_state_path().exists())
+        self.assertFalse((ext / "local.json").exists())
+
+    def test_a_load_failure_is_written_for_the_host(self):
+        from manga_lens.errors import MangaLensError
+
+        class Broken:
+            def __init__(self, *a):
+                raise MangaLensError("the translation model is damaged; run setup again")
+        with mock.patch("manga_lens.server.fake.FakeEngine", Broken), self.assertLogs("manga_lens", "ERROR"):
+            t, result = self._serve()
+            t.join(20)
+        self.assertEqual(result.get("code"), 1)
+        msg = json.loads(paths.engine_error_path().read_text())["message"]
+        self.assertIn("damaged", msg)
+        self.assertEqual(host.EngineControl(FakeMachine().system()).status()["status"], "error")

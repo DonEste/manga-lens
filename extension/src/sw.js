@@ -9,8 +9,9 @@ import {
   activate, cleanupTab, deactivate, notify, reconcilePrivateBlock, settingsFor, syncContentScripts, toggleOriginal,
   updateBadge,
 } from './background/activation.js';
-import { getGlossary, health, putGlossary, rememberHostState } from './background/engine.js';
-import { PROFILES, hostCall, publicState } from './background/native.js';
+import { getGlossary, health, putGlossary } from './background/engine.js';
+import { engineCommand, engineState } from './background/engine-control.js';
+import { playDone } from './background/sound.js';
 import { grantCapture, handleJob, validateSender } from './background/job.js';
 import { clearFrameStatuses, getActivation, listActivations, setFrameStatus } from './background/state.js';
 
@@ -43,7 +44,7 @@ async function fromPage(msg) {
   switch (msg.type) {
     case 'engine': return health();
     case 'engineState': return engineState();
-    case 'engineStart': return engineCommand('start', msg.profile);
+    case 'engineStart': return engineCommand('start', msg.profile, { onRunning: () => broadcast({ action: 'retry' }) });
     case 'engineStop': return engineCommand('stop');
     case 'activate': return activate(tabId);
     case 'deactivate': await deactivate(tabId); return { ok: true };
@@ -65,52 +66,11 @@ async function fromPage(msg) {
   }
 }
 
-// ---------------------------------------------------------------- engine control (native host)
-async function engineState() {
-  try {
-    const s = await hostCall({ cmd: 'status' });
-    await rememberHostState(s);
-    const { engineProfile } = await chrome.storage.local.get('engineProfile');
-    return { ok: true, host: true, chosen: PROFILES.includes(engineProfile) ? engineProfile : null, ...publicState(s) };
-  } catch (e) {
-    return { ok: false, host: e.code !== 'noHost', error: e.message };
-  }
-}
-
-async function engineCommand(cmd, profile) {
-  if (cmd === 'start' && !PROFILES.includes(profile)) throw new AppError('message', t('errMessage'));
-  try {
-    const s = await hostCall(cmd === 'start' ? { cmd, profile } : { cmd });
-    await rememberHostState(s);
-    if (cmd === 'start') await chrome.storage.local.set({ engineProfile: profile });
-    if (s.running) await broadcast({ action: 'retry' });
-    return { ok: true, host: true, ...publicState(s) };
-  } catch (e) {
-    return { ok: false, host: e.code !== 'noHost', error: e.message };
-  }
-}
-
-// ---------------------------------------------------------------- "translate everything" finished: a short sound
-const OFFSCREEN = 'offscreen.html';
-
-async function playDone() {
-  if (!(await chrome.offscreen.hasDocument?.())) {
-    const ready = new Promise((ok) => {
-      const on = (m, s) => { if (s.id === chrome.runtime.id && m?.type === 'offscreen:ready') { chrome.runtime.onMessage.removeListener(on); ok(); } };
-      chrome.runtime.onMessage.addListener(on);
-      setTimeout(ok, 2000);
-    });
-    await chrome.offscreen.createDocument({ url: OFFSCREEN, reasons: ['AUDIO_PLAYBACK'], justification: 'Sound when every page is translated' });
-    await ready;
-  }
-  await chrome.runtime.sendMessage({ type: 'offscreen:play' }).catch(() => {});
-}
-
 async function fromContent(msg, sender) {
   if (msg.type === 'hello') return hello(sender);
   const { tabId } = await validateSender(sender);
   if (msg.type === 'health') return health();
-  if (msg.type === 'batchDone') { await playDone().catch(() => {}); return { ok: true }; }
+  if (msg.type === 'batchDone') { if (Number(msg.pages) > 0) await playDone(); return { ok: true }; }
   if (msg.type === 'status') {
     const n = (v) => (Number.isInteger(v) && v >= 0 ? Math.min(v, 100000) : 0);
     await setFrameStatus(tabId, sender.frameId, {

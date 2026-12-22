@@ -21,6 +21,8 @@ export function parseStatus(reply) {
     port,
     token,
     profile: PROFILES.includes(reply.profile) ? reply.profile : null,
+    owner: reply.owner === 'host' || reply.owner === 'terminal' ? reply.owner : null,
+    message: typeof reply.message === 'string' ? reply.message.slice(0, 300) : null,     // why the last start failed
     profiles,
   };
 }
@@ -30,7 +32,7 @@ export function hostError(errOrReply) {
   const text = String(errOrReply?.message || '');
   if (errOrReply?.ok === false) {
     const code = String(errOrReply.error || '');
-    const known = { missingModel: 'hostMissingModel', foreign: 'hostForeign', startFailed: 'hostStartFailed', notOurs: 'hostNotOurs' };
+    const known = { missingModel: 'hostMissingModel', foreign: 'hostForeign', startFailed: 'hostStartFailed', notOurs: 'hostNotOurs', busy: 'hostBusy' };
     return new AppError(code || 'host', known[code] ? t(known[code]) : t('hostFailed', [text.slice(0, 160)]));
   }
   if (/not found|forbidden/i.test(text)) return new AppError('noHost', t('hostMissing'));
@@ -42,9 +44,9 @@ export function hostError(errOrReply) {
  * @param {object} msg  {cmd, profile?}
  * @param {object} [o]
  * @param {(host:string, msg:object)=>Promise<object>} [o.send]
- * @param {number} [o.timeoutMs]  starting the engine waits until it listens (the host gives up after 20 s)
+ * @param {number} [o.timeoutMs]  status is quick; start and stop pass a longer one (background/engine-control.js)
  */
-export async function hostCall(msg, { send = (h, m) => chrome.runtime.sendNativeMessage(h, m), timeoutMs = 45_000 } = {}) {
+export async function hostCall(msg, { send = (h, m) => chrome.runtime.sendNativeMessage(h, m), timeoutMs = 15_000 } = {}) {
   let timer;
   const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), timeoutMs); });
   let reply;

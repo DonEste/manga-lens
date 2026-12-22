@@ -18,6 +18,7 @@ export function sanitizeGlobal(raw) {
 /** Valid per-site entry; only the fields that are present are kept. */
 export function sanitizeSite(raw) {
   const out = { auto: !!raw?.auto };
+  if (raw?.cookies) out.cookies = true;         // send cookies to this site's image servers on other domains
   if (raw?.prefetch != null) out.prefetch = clampInt(raw.prefetch, LIMITS.prefetch, DEFAULTS.prefetch);
   if (raw?.minSize != null) out.minSize = clampInt(raw.minSize, LIMITS.minSize, DEFAULTS.minSize);
   return out;

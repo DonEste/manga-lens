@@ -13,13 +13,17 @@ test('parseStatus keeps known fields with valid values only', async () => {
   const { parseStatus } = await load('background/native.js');
   const s = parseStatus(reply({ extra: 'x', profiles: [...reply().profiles, { name: 'evil', installed: true }, null] }));
   assert.deepEqual(s, {
-    running: true, status: 'ready', port: 8777, token: TOKEN, profile: 'quality',
+    running: true, status: 'ready', port: 8777, token: TOKEN, profile: 'quality', owner: null, message: null,
     profiles: [{ name: 'fast', installed: true }, { name: 'quality', installed: false }],
   });
   assert.equal(parseStatus(reply({ status: 'weird' })).status, 'off');
   assert.equal(parseStatus(reply({ profile: '../x' })).profile, null);
   assert.equal(parseStatus(reply({ running: 'yes' })).running, false);
   assert.equal(parseStatus(reply({ profiles: 'nope' })).profiles.length, 0);
+  assert.equal(parseStatus(reply({ owner: 'host' })).owner, 'host');
+  assert.equal(parseStatus(reply({ owner: 'root' })).owner, null);
+  assert.equal(parseStatus(reply({ status: 'error', message: 'x'.repeat(900) })).message.length, 300);
+  assert.equal(parseStatus(reply({ message: { html: '<b>' } })).message, null);
 });
 
 test('parseStatus refuses replies without a usable port or token', async () => {
@@ -84,4 +88,55 @@ test('preferred translator: running, last chosen, better, fast; only if download
   assert.equal(preferredProfile({ running: false, profile: null, chosen: null, profiles: both }), 'quality');
   assert.equal(preferredProfile({ running: false, chosen: 'quality', profiles: [{ name: 'fast', installed: true }, { name: 'quality', installed: false }] }), 'fast');
   assert.equal(preferredProfile({ running: false, chosen: null, profiles: [] }), null);
+});
+
+test('engine commands: start needs a known translator, waits long enough, remembers the choice; stop needs none', async () => {
+  const session = {}, local = {}, sent = [];
+  globalThis.chrome = {
+    i18n: { getMessage: (k) => k },
+    runtime: { sendNativeMessage: async (h, m) => { sent.push(m); return reply({ profile: m.profile ?? 'quality' }); } },
+    storage: { session: { get: async (k) => ({ [k]: session[k] }), set: async (o) => Object.assign(session, o) },
+      local: { get: async (k) => ({ [k]: local[k] }), set: async (o) => Object.assign(local, o) } },
+  };
+  const { engineCommand, engineState } = await load('background/engine-control.js');
+  await assert.rejects(engineCommand('start', 'turbo'));
+  await assert.rejects(engineCommand('format-disk'));
+  let ran = 0;
+  const r = await engineCommand('start', 'fast', { onRunning: async () => { ran++; } });
+  assert.equal(r.ok, true);
+  assert.equal(r.token, undefined, 'the popup never sees the token');
+  assert.equal(local.engineProfile, 'fast');
+  assert.equal(ran, 1, 'waiting pages are told to retry');
+  assert.equal(session.engineCfg.token, TOKEN);
+  await engineCommand('stop');
+  assert.deepEqual(sent, [{ cmd: 'start', profile: 'fast' }, { cmd: 'stop' }]);
+  const st = await engineState();
+  assert.equal(st.chosen, 'fast');
+  chrome.runtime.sendNativeMessage = async () => { throw new Error('Specified native messaging host not found.'); };
+  assert.deepEqual(await engineState(), { ok: false, host: false, error: 'hostMissing' });
+});
+
+test('sound: plays are serialised and the offscreen document is created once', async () => {
+  let exists = false, created = 0;
+  const played = [];
+  const listeners = [];
+  globalThis.chrome = {
+    runtime: {
+      id: 'me',
+      onMessage: { addListener: (f) => listeners.push(f), removeListener: (f) => listeners.splice(listeners.indexOf(f), 1) },
+      sendMessage: async (m) => { played.push(m.type); },
+    },
+    offscreen: {
+      hasDocument: async () => exists,
+      createDocument: async () => {
+        if (exists) throw new Error('Only a single offscreen document may be created.');
+        created++; exists = true;
+        setTimeout(() => listeners.forEach((f) => f({ type: 'offscreen:ready' }, { id: 'me' })), 5);
+      },
+    },
+  };
+  const { playDone } = await load('background/sound.js');
+  await Promise.all([playDone(), playDone()]);
+  assert.equal(created, 1);
+  assert.deepEqual(played, ['offscreen:play', 'offscreen:play']);
 });

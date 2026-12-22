@@ -50,6 +50,9 @@
   "errInactive": {
     "message": "La traducción no está activada en esta pestaña."
   },
+  "errImpostor": {
+    "message": "Otro programa responde en el puerto del motor. No se le envió nada. Ciérralo o reinicia manga-lens."
+  },
   "errInternal": {
     "message": "Error interno de la extensión."
   },
@@ -275,6 +278,12 @@
   "sitesEmpty": {
     "message": "Todavía no hay sitios."
   },
+  "siteCookies": {
+    "message": "Enviar mis cookies a los servidores de imágenes de este sitio"
+  },
+  "siteCookiesHint": {
+    "message": "Solo hace falta si las imágenes vienen de otro dominio que pide iniciar sesión. Las páginas de este sitio podrían entonces hacer peticiones con tu sesión a esos servidores."
+  },
   "siteAutoOn": {
     "message": "se activa automáticamente"
   },
@@ -361,5 +370,8 @@
   },
   "batchDoneErrors": {
     "message": "Listo: $1 páginas traducidas y $2 con error. Vuelve a la primera página para leerlas."
+  },
+  "hostBusy": {
+    "message": "El motor ya se está iniciando o deteniendo. Espera un momento."
   }
 }

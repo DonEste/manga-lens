@@ -56,6 +56,7 @@ class Server:
         self._threads: list[threading.Thread] = []
         self.profile = profile                     # translator preset shown in /v1/health (profiles.py)
         self.stop_requested = threading.Event()    # set by POST /v1/shutdown
+        self.error_message = ""                     # why the engine failed to load (shown by the extension's popup)
 
     @property
     def status(self) -> str:
@@ -102,6 +103,10 @@ class Server:
         h.update(data)
         return h.hexdigest()
 
+    def proof(self, nonce: str) -> str:
+        """HMAC-SHA256 of the nonce and the port, keyed with the token (see GET /v1/health?nonce=)."""
+        return hmac.new(self._token, f"manga-lens-proof:{nonce}:{self.port}".encode("ascii"), hashlib.sha256).hexdigest()
+
     def token_ok(self, received: str) -> bool:
         return hmac.compare_digest(received.encode("utf-8", "surrogateescape"), self._token)
 
@@ -116,6 +121,8 @@ class Server:
                 log.error("the engine failed to load", exc_info=True)
             with self._state_lock:
                 self._state = "error"
+                self.error_message = (str(e) if isinstance(e, MangaLensError) else
+                                      f"{type(e).__name__}: see logs/engine.log")[:300]
             self._ready.set()
             return
         with self._state_lock:

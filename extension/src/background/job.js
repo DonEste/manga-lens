@@ -2,7 +2,9 @@
 // original bytes of a URL ("source"), and receives the result in base64 chunks. When the Port closes, everything
 // is aborted (download, engine request) and the engine is told to drop the job.
 import { AppError, isAbort, t } from '../shared/errors.js';
-import { MAX_BYTES, checkImageUrl, download, isLoopbackHost } from '../shared/hosts.js';
+import { MAX_BYTES, checkImageUrl, download, isLoopbackHost, sendsCookies } from '../shared/hosts.js';
+import { loadAll } from '../shared/settings.js';
+import { toPng } from './reencode.js';
 import { fromBase64, blobChunks } from '../shared/base64.js';
 import { hostPattern, imagePattern } from '../shared/patterns.js';
 import { Semaphore } from '../shared/semaphore.js';
@@ -116,6 +118,7 @@ export function handleJob(port) {
       input = new Blob(parts, { type: typeof head.mime === 'string' ? head.mime : 'application/octet-stream' });
       parts.length = 0;
     }
+    input = await toPng(input);               // decoded by Chrome: the engine only ever parses PNG written by the browser
     const release = await semaphore.acquire(priority * 1e9 + order, ctrl.signal);
     try {
       const page = Number.isInteger(head.page) && head.page >= 0 ? head.page : undefined;
@@ -166,7 +169,9 @@ async function fetchSource(urlStr, activation, frameUrl, signal) {
   try {
     const release = await refererGate.acquire(host, frame.origin + '/', signal);
     try {
-      return await download(v.url.href, { signal, validate, tm: t });
+      const { sites } = await loadAll();
+      const cookies = sendsCookies(v.url.href, frameUrl, { allowed: !!sites[activation.origin]?.cookies });
+      return await download(v.url.href, { signal, validate, tm: t, cookies });
     } finally {
       await release();
     }

@@ -67,7 +67,7 @@
       if (s === null) return image().identify(el, env);
       if (s === NOT_READY) return NOT_READY;
       if (s[0] !== el) { env.recheck(s[0]); return null; }          // the first strip stands for the page
-      return { key: `t:${s.map(urlOf).join('|')}`, tiles: s };
+      return { key: `s:${s.map(urlOf).join('|')}`, tiles: s };     // s: a page in strips (t: is a tall strip's page key)
     },
 
     eligible(el, env) {
@@ -94,12 +94,13 @@
     },
 
     present(target, env) {
-      const s = target.key.startsWith('t:') ? strips(target.el) : null;
+      const s = target.key.startsWith('s:') ? strips(target.el) : null;
       return Array.isArray(s) ? new StripsOverlay(env.stage.get(), target, s) : image().present(target, env);
     },
 
     prefetchCandidate(el, env) {
-      return container(el) && Array.isArray(strips(el)) ? null : image().prefetchCandidate(el, env);   // pages in strips: when shown
+      // A strip of a page in strips (also while its strips load) is translated with the others when shown, never alone.
+      return container(el) && strips(el) !== null ? null : image().prefetchCandidate(el, env);
     },
   }, { before: 'image' });
 })(globalThis);

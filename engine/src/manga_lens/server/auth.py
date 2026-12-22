@@ -10,6 +10,8 @@ from pathlib import Path
 def load_or_create_token(path: Path) -> str:
     """Read the token, creating it (random, owner-only permissions) on first use. Never print the result."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if os.name == "posix":
+        os.chmod(path.parent, 0o700)                  # the data folder holds the token, cache and logs: owner only
     if not path.exists():
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -26,7 +28,8 @@ def write_local_json(directory: Path, port: int, token: str) -> Path:
     dest = directory / "local.json"
     tmp = directory / f".local.json.{secrets.token_hex(6)}.tmp"
     try:
-        with open(tmp, "w", encoding="utf-8") as f:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)   # it holds the token: owner only on POSIX
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"port": port, "token": token}, f)
             f.flush()
             os.fsync(f.fileno())

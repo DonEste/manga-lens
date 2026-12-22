@@ -1,4 +1,5 @@
-// Offscreen document (reason AUDIO_PLAYBACK): plays the short "done" sound of "Translate everything", then closes.
+// Offscreen document (reason AUDIO_PLAYBACK): plays the short "done" sound of "Translate everything".
+// It stays open between sounds; Chrome closes an AUDIO_PLAYBACK document by itself after some silence.
 // The sound is synthesised (no audio file): a low thump whose pitch falls, like a soft drum.
 import { thumpEnvelope } from './shared/sound.js';
 
@@ -22,6 +23,6 @@ async function play() {
 
 chrome.runtime.onMessage.addListener((m, sender) => {
   if (sender.id !== chrome.runtime.id || m?.type !== 'offscreen:play') return;
-  play().finally(() => window.close());
+  play().catch(() => {});
 });
 chrome.runtime.sendMessage({ type: 'offscreen:ready' }).catch(() => {});

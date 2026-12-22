@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 from PIL import Image, features
@@ -337,13 +338,19 @@ class TestLimitsAndParameters(Base):
                 self.assertEqual(r2.hdr["content-type"], mime)
                 self.assertEqual(r2.body, r1.body)
 
-    def test_supported_formats_are_accepted(self):
-        formats = [("PNG", 41, {}), ("JPEG", 42, {"quality": 95}), ("WEBP", 43, {"quality": 95})]
-        if AVIF:
-            formats.append(("AVIF", 44, {"quality": 95}))
-        for fmt, w, kw in formats:
+    def test_only_png_is_accepted(self):
+        # The extension re-encodes every image as PNG in Chrome; the engine never parses other formats from pages.
+        self.check_image(self.translate(data=make_image(41, fmt="PNG")), 41)
+        formats = [("JPEG", {"quality": 95}), ("WEBP", {"quality": 95})] + ([("AVIF", {"quality": 95})] if AVIF else [])
+        for fmt, kw in formats:
             with self.subTest(fmt=fmt):
-                self.check_image(self.translate(data=make_image(w, fmt=fmt, **kw)), w, tol=30)
+                self.assertEqual(self.translate(data=make_image(42, fmt=fmt, **kw)).status, 415)
+
+    def test_a_png_signature_is_needed_before_anything_is_parsed(self):
+        jpeg_named_png = make_image(30, fmt="JPEG")
+        with mock.patch("manga_lens.server.images.Image.open") as opened:
+            self.assertEqual(self.translate(data=jpeg_named_png).status, 415)
+        opened.assert_not_called()
 
     def test_unsupported_formats_are_rejected(self):
         for name, data in (("gif", make_image(20, fmt="GIF")), ("bmp", make_image(20, fmt="BMP")),
@@ -362,17 +369,6 @@ class TestLimitsAndParameters(Base):
         self.assertEqual(r.status, 415)
         self.assertEqual(r.json()["error"], "corrupt_image")
         self.check_image(self.translate(w=45), 45)
-
-    def test_exif_orientation_is_applied(self):
-        im = Image.new("RGB", (40, 20), color_of(20))
-        exif = im.getexif()
-        exif[0x0112] = 6
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", exif=exif, quality=95)
-        r = self.translate(data=buf.getvalue())
-        self.assertEqual(r.status, 200)
-        self.assertEqual(r.image().size, (20, 40))
-        self.assertEqual((self.engine.calls[0]["w"], self.engine.calls[0]["h"]), (20, 40))
 
     def test_transparency_is_flattened_over_white(self):
         for mode, data in (("RGBA", Image.new("RGBA", (24, 24), (255, 0, 0, 0))),

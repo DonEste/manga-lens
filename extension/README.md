@@ -123,7 +123,14 @@ translation over the whole stack in the fixed layer. Strips from another site th
 
 ## Known limits
 - A public hostname that resolves to a private IP is not detected (DNS is invisible to extensions). Mitigation: on public pages only
-  default ports are used, `http:` images only on `http:` pages, and the final URL after redirects is re-checked.
+  default ports are used (other ports only on the page's own origin), `http:` images only on `http:` pages, and the final URL after
+  redirects is re-checked.
+- **Cookies.** Downloads send cookies only to the page's own site (same registrable domain), with redirects refused while they are
+  sent; a cookie-gated image server on another domain needs the per-site option "Send my cookies to this site's image servers".
+- **Images are re-encoded.** The worker decodes every image with `createImageBitmap` and sends the engine a PNG
+  (`background/reencode.js`), so the engine never parses formats chosen by a page. This costs some CPU in the browser.
+- **Identifying elements** reads their size and source; on some readers that is enough to trigger their own lazy loading.
+- **"Translate everything" runs in the top frame.** A reader inside a frame is translated with "translate what is visible".
 - Session rules are global (a service-worker fetch has no tab). While a loopback site is activated only loopback is let through;
   other private ranges stay blocked for every tab.
 - **The host element is a sibling of the image.** While an image is translated there is one extra element (`<div data-ml>`, closed

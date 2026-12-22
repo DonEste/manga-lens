@@ -9,6 +9,7 @@ import os
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
 from . import __version__, paths, profiles
@@ -39,6 +40,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="translator preset (replaces [translator] of the config): fast or quality")
     s.add_argument("--extension-dir", default=None,
                    help="write local.json ({port, token}) here so the unpacked extension finds the server")
+    s.add_argument("--owner", choices=("terminal", "host"), default="terminal", help=argparse.SUPPRESS)  # set by the native host
     s.add_argument("--fake-engine", action="store_true", help="test engine: draws a frame instead of translating")
     s.add_argument("--delay", type=float, default=0.5, help="seconds the fake engine takes per page")
 
@@ -68,11 +70,30 @@ def _load_config(path: str | None, profile: str | None = None) -> Config:
     return load_config(path, profile)
 
 
-def write_engine_state(path: Path, port: int, profile: str | None) -> None:
+def write_engine_state(path: Path, port: int, profile: str | None, owner: str = "terminal") -> None:
+    """Records the running engine for the native host: only an engine with owner "host" may be stopped by it."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps({"pid": os.getpid(), "port": port, "profile": profile}), encoding="utf-8")
+    tmp.write_text(json.dumps({"pid": os.getpid(), "port": port, "profile": profile, "owner": owner}), encoding="utf-8")
     os.replace(tmp, path)
+
+
+def _write_engine_error(message: str) -> None:
+    try:
+        paths.engine_error_path().parent.mkdir(parents=True, exist_ok=True)
+        paths.engine_error_path().write_text(json.dumps({"message": message, "at": time.time()}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _remove_local_json(directory: Path, port: int, token: str) -> None:
+    """Removes the local.json this server wrote, so a later engine started elsewhere is not shadowed by it."""
+    path = directory / "local.json"
+    try:
+        if json.loads(path.read_text(encoding="utf-8")) == {"port": port, "token": token}:
+            path.unlink()
+    except (OSError, ValueError):
+        pass
 
 
 def remove_engine_state(path: Path) -> None:
@@ -114,7 +135,8 @@ def cmd_serve(a: argparse.Namespace) -> int:
         write_local_json(Path(a.extension_dir), srv.port, token)
     srv.start()
     state = paths.engine_state_path()
-    write_engine_state(state, srv.port, a.profile)
+    write_engine_state(state, srv.port, a.profile, a.owner)
+    paths.engine_error_path().unlink(missing_ok=True)
     print(f"Listening on http://127.0.0.1:{srv.port} (token file: {token_file}). Ctrl+C to stop.", flush=True)
 
     stop = threading.Event()
@@ -130,7 +152,11 @@ def cmd_serve(a: argparse.Namespace) -> int:
             pass                                                  # a failed engine must not keep the port
     finally:
         failed = srv.status == "error"
+        if failed:
+            _write_engine_error(srv.error_message or "the engine failed to load")
         remove_engine_state(state)
+        if a.extension_dir:
+            _remove_local_json(Path(a.extension_dir), srv.port, token)
         srv.stop()
         print("Server stopped.", flush=True)
     return 1 if failed else 0

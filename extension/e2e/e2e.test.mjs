@@ -2,10 +2,10 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import crypto from 'node:crypto';
 import { launch, waitFor, sleep, pageColor, HOSTS } from './harness.mjs';
 import { pageImage, stripRow } from './png.mjs';
 import { pixel } from './png.mjs';
+import { pixelHash } from './mock-engine.mjs';
 
 const REAL = process.env.MM_REAL === '1';
 let h;
@@ -18,7 +18,7 @@ const sameColor = (a, b, tol = 18) => a && b && a.every((v, i) => Math.abs(v - b
 const T = { timeout: 120000 };
 const note = (m) => console.log('   # ' + m);
 const mockOnly = (t) => { if (!h.engine) { t.skip('needs the Node mock engine'); return false; } return true; };
-const hashOf = (n, w = 600, hgt = 840) => crypto.createHash('sha1').update(pageImage(n, w, hgt)).digest('hex').slice(0, 12);
+const hashOf = (n, w = 600, hgt = 840) => pixelHash(pageImage(n, w, hgt));
 
 /** Opens a tab, runs fn, always closes it. */
 async function withTab(route, fn, { host = 'reader', enable = true } = {}) {
@@ -98,10 +98,18 @@ test('e · picture / srcset with density and widths', T, async () => {
   });
 });
 
-test('f · CDN with hotlink protection (Referer) and CDN that needs a cookie', T, async () => {
+test('f · CDN with hotlink protection (Referer); a CDN on another site that needs a cookie works only when the user allows it', T, async () => {
+  await h.setSite('reader', { cookies: false });
   await measured('/f?f=gen#1', ['#hot', '#ck'], async (p, b) => {
-    await translated(p, '#hot', b['#hot'], 1, 'hotlink'); await translated(p, '#ck', b['#ck'], 1, 'cookie');
+    await translated(p, '#hot', b['#hot'], 1, 'hotlink');
+    assert.ok(await p.neverTranslated('#ck', 2500), 'cookies are not sent to another site by default');
   });
+  await h.setSite('reader', { cookies: true });
+  try {
+    await measured('/f?f=gen#1', ['#hot', '#ck'], async (p, b) => {
+      await translated(p, '#hot', b['#hot'], 1, 'hotlink'); await translated(p, '#ck', b['#ck'], 1, 'cookie, allowed for this site');
+    });
+  } finally { await h.setSite('reader', {}); }
 });
 
 test('g · strict CSP (no blob:, no inline style)', T, async () => {
@@ -384,6 +392,8 @@ test('privacy: the page cannot read the pixels or the URL of a cross-origin tran
       }
     };
     walk(document);
+    // a running CSS animation inside a closed root would hand the page an element in it, and getRootNode() the root
+    for (const a of document.getAnimations()) { const r = a.effect?.target?.getRootNode?.(); if (r && r !== document) { add('animation-root', 'blob: reachable root'); walk(r); } }
     add('html', document.documentElement.outerHTML);
     for (const e of performance.getEntries()) add('resource-timing', e.name);
     for (const ss of document.styleSheets) { try { for (const r of ss.cssRules) add('css', r.cssText); } catch {} }
@@ -394,7 +404,8 @@ test('privacy: the page cannot read the pixels or the URL of a cross-origin tran
     try { const c = document.createElement('canvas'); c.width = c.height = 4; const g = c.getContext('2d'); g.drawImage(document.querySelector('#ck'), 0, 0, 4, 4); g.getImageData(0, 0, 1, 1); pixels = 'READ'; } catch {}
     return { found: [...found], fetched, pixels };
   })()`;
-  await measured('/f?f=gen#1', ['#hot', '#ck'], async (p, b) => {
+  await h.setSite('reader', { cookies: true });
+  try { await measured('/f?f=gen#1', ['#hot', '#ck'], async (p, b) => {
     const before = await p.eval(scan);
     assert.equal(before.pixels, 'blocked', 'the cookie-gated CDN image is not readable by the page (control)');
     await translated(p, '#ck', b['#ck'], 1, 'cookie CDN image'); await translated(p, '#hot', b['#hot'], 1, 'hotlink image');
@@ -402,7 +413,7 @@ test('privacy: the page cannot read the pixels or the URL of a cross-origin tran
     assert.deepEqual(r.found, [], 'the page can see a blob: URL of a translation');
     assert.deepEqual(r.fetched, [], 'the page could download a translation');
     assert.equal(r.pixels, 'blocked', 'the page can read cross-origin pixels through a canvas');
-  });
+  }); } finally { await h.setSite('reader', {}); }
 });
 
 test('service worker restart keeps the private-address block', T, async (t) => {

@@ -58,3 +58,17 @@ class TestLocalJson(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(__import__("os").name == "posix", "POSIX permissions")
+class TestPosixPermissions(unittest.TestCase):
+    def test_token_folder_and_local_json_are_owner_only(self):
+        import os
+        import stat
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d) / "data"
+            auth.load_or_create_token(home / "token")
+            self.assertEqual(stat.S_IMODE(os.stat(home).st_mode), 0o700)
+            self.assertEqual(stat.S_IMODE(os.stat(home / "token").st_mode), 0o600)
+            dest = auth.write_local_json(Path(d) / "ext", 8777, "t" * 40)
+            self.assertEqual(stat.S_IMODE(os.stat(dest).st_mode), 0o600)

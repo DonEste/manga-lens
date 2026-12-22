@@ -50,6 +50,9 @@
   "errInactive": {
     "message": "Translation is not on in this tab."
   },
+  "errImpostor": {
+    "message": "Another program is answering on the engine's port. Nothing was sent to it. Close it, or restart manga-lens."
+  },
   "errInternal": {
     "message": "Internal extension error."
   },
@@ -275,6 +278,12 @@
   "sitesEmpty": {
     "message": "No sites yet."
   },
+  "siteCookies": {
+    "message": "Send my cookies to this site's image servers"
+  },
+  "siteCookiesHint": {
+    "message": "Only needed when the images come from another domain that asks you to be logged in. Pages of this site could then make logged-in requests to those servers."
+  },
   "siteAutoOn": {
     "message": "turns on automatically"
   },
@@ -361,5 +370,8 @@
   },
   "batchDoneErrors": {
     "message": "Done: $1 pages translated, $2 failed. Go back to the first page to read them."
+  },
+  "hostBusy": {
+    "message": "The engine is already being started or stopped. Wait a moment."
   }
 }

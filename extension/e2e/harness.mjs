@@ -267,6 +267,11 @@ class Harness {
     if (inWin.length === 1) return inWin[0];
     throw new Error('tabId not found for ' + href);
   }
+  /** Per-site settings, as the popup saves them (`cookies: true` = send cookies to that site's image servers). */
+  async setSite(host, values) {
+    const origin = this.url(host, '/').replace(/\/$/, '');
+    await this.aux.eval(`chrome.storage.local.get('sites').then(({ sites }) => chrome.storage.local.set({ sites: { ...(sites || {}), ${JSON.stringify(origin)}: ${JSON.stringify(values)} } }))`);
+  }
   /** Opens popup.html?tab=<id> in its own window (the documented test hook). */
   async openPopup(page) {
     page.tabId = await this.tabIdOf(page);
