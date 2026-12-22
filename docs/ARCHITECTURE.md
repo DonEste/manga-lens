@@ -252,6 +252,35 @@ Rules of the content scripts:
    element host, a fixed-layer overlay and a screenshot alike.
 5. **Site-specific knowledge** (lazy attributes, placeholders, per-host overrides) lives in `site-tweaks.js` only.
 
+### "Translate everything"
+
+```mermaid
+sequenceDiagram
+    participant U as Popup
+    participant W as Service worker
+    participant B as content/batch.js
+    participant R as Reader page
+    participant J as content/jobs.js
+    U->>W: batchStart
+    W->>B: action batch (top frame)
+    alt pages below the screen (scrolling reader)
+        B->>J: batch(every page, in reading order)
+        J-->>B: each page done or failed
+    else one page at a time
+        loop until nothing changes or a page repeats
+            B->>B: wait until the page on screen is translated
+            B->>R: keydown ← (→ if the page number went down)
+            R-->>B: URL or image changed
+        end
+    end
+    B->>W: batchDone
+    W->>W: offscreen.html plays the thump
+    B-->>U: progress via status (pages, errors)
+```
+
+Pages that a reader cuts into stacked strips are one page for the engine: `kinds/tiled.js` joins them on a canvas before
+translating and shows the result over the whole stack (see `extension/README.md`).
+
 ## Trust and limits
 
 - `config.toml` is trusted input: an adapter named as `package.module:Factory` is imported and run with your

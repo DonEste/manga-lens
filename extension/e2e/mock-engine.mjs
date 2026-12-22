@@ -99,6 +99,7 @@ export class MockEngine {
           r.state = 'done'; r.tEnd = Date.now();
           r.res.writeHead(200, { 'Content-Type': 'image/png', 'X-Cache-Key': r.hash, 'X-Cache': 'miss', ...r.cors }); r.res.end(out);
         } catch (e) { r.state = 'error'; this.#json(r.res, 415, { error: 'unsupported_media', message: String(e.message) }, r.cors); }
+        if (r.buf?.length > 24) r.size = [r.buf.readUInt32BE(16), r.buf.readUInt32BE(20)];   // PNG IHDR: width, height
         r.buf = null;
         this.#pump();
       }, this.delay * 1000);

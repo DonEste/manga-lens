@@ -22,6 +22,7 @@
 //   contentAttributes[]  attributes that may change the content: the element is checked again
 //   watchStyle           style/class changes put the translation back in place and re-check the element
 //   repaints             the content changes without any event (canvas): re-check shortly after user input
+//   eligible(el, env)    worth translating now (default: env.eligible(el), which needs `el` itself to be big enough)
 //   tallStrips           very tall images of this kind are cut into tiles
 //   ordered              elements take part in document-order page numbering and prefetch
 //   relatedElement(el)   an element that is not of this kind but influences one that is (<source> of an <img>): return that one
@@ -43,15 +44,20 @@
   class KindRegistry {
     #list = [];
 
-    /** Validates and adds an adapter. Returns it (frozen, with the defaults filled in). */
-    register(def) {
+    /**
+     * Validates and adds an adapter. Returns it (frozen, with the defaults filled in).
+     * `before`: name of a registered kind that this one must be tried before (a more specific variant of it).
+     */
+    register(def, { before } = {}) {
       if (!def || typeof def.name !== 'string' || !def.name) throw new TypeError('manga-lens: a kind of page element needs a name');
       if (this.get(def.name)) throw new Error(`manga-lens: the kind "${def.name}" is registered twice`);
       for (const fn of REQUIRED) {
         if (typeof def[fn] !== 'function') throw new TypeError(`manga-lens: the kind "${def.name}" must implement ${fn}()`);
       }
       const kind = Object.freeze({ ...DEFAULTS, ...def });
-      this.#list.push(kind);
+      const at = before ? this.#list.findIndex((k) => k.name === before) : -1;
+      if (before && at < 0) throw new Error(`manga-lens: the kind "${def.name}" must come before "${before}", which is not registered`);
+      if (at >= 0) this.#list.splice(at, 0, kind); else this.#list.push(kind);
       return kind;
     }
 
@@ -70,7 +76,7 @@
     }
 
     /** One selector for every kind that can be found with a selector ('' when none). */
-    get selector() { return this.#list.filter((k) => k.selector).map((k) => k.selector).join(','); }
+    get selector() { return [...new Set(this.#list.filter((k) => k.selector).map((k) => k.selector))].join(','); }
 
     /** Attributes a MutationObserver must watch for these kinds. */
     get attributeFilter() {

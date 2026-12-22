@@ -15,9 +15,9 @@
 
   const {
     PageSettings, KindRegistry, kinds, tweaksFor, createKindEnv, ImageProbe, PageCache, ReadingOrder, Stage, Sources,
-    PageRunner, PageJobs, Prefetcher, TargetBook, StatusReporter, Snapshot, Translator, bus, t,
+    PageRunner, PageJobs, Prefetcher, TargetBook, StatusReporter, Snapshot, Translator, BatchRunner, bus, t,
   } = ML.use('main.js', 'PageSettings', 'KindRegistry', 'kinds', 'tweaksFor', 'createKindEnv', 'ImageProbe', 'PageCache', 'ReadingOrder', 'Stage',
-    'Sources', 'PageRunner', 'PageJobs', 'Prefetcher', 'TargetBook', 'StatusReporter', 'Snapshot', 'Translator', 'bus', 't');
+    'Sources', 'PageRunner', 'PageJobs', 'Prefetcher', 'TargetBook', 'StatusReporter', 'Snapshot', 'Translator', 'BatchRunner', 'bus', 't');
   if (!(kinds instanceof KindRegistry) || kinds.all.length === 0) throw new Error('manga-lens: no kind of page element is registered (content/kinds/*.js)');
 
   let running = false;
@@ -48,6 +48,7 @@
   const status = new StatusReporter({ bus, counts: () => targets.counts(), isActive });
   const env = createKindEnv({
     settings, stage, tweaks: tweaksFor(location.hostname), probe: new ImageProbe(), isNear: (el) => sources.isNear(el), onTainted: () => status.markTainted(),
+    recheck: (el) => setTimeout(() => { if (running) translator.check(el); }, 0),
   });
   const runner = new PageRunner({ bus, cache, kinds, isActive });
   const jobs = new PageJobs({ runner, cache, onReady: (tg, entry) => translator.pageReady(tg, entry), onFailed: (tg, err) => translator.pageFailed(tg, err) });
@@ -55,6 +56,11 @@
   const snapshot = new Snapshot({ bus, stage, onError: (message) => status.setMessage(message) });
   translator = new Translator({ kinds, env, sources, cache, order, jobs, targets, status, prefetcher, snapshot, isActive, onWaiting: () => scheduleHealth() });
   settings.onChange(() => prefetcher.schedule());
+  const batch = new BatchRunner({
+    sources, kinds, env, targets, jobs, order, isActive,
+    onProgress: (p) => status.setBatch(p),
+    onDone: (summary) => bus.send({ type: 'batchDone', pages: summary.pages, errors: summary.errors }),
+  });
 
   // ---- engine off / loading: slow, polite polling, only while this tab is visible
   function scheduleHealth() {
@@ -93,6 +99,7 @@
   function stop() {
     if (!running) return;
     running = false;
+    batch.stop();
     clearTimeout(healthTimer); healthTimer = 0;
     document.removeEventListener('visibilitychange', onVisible);
     removeEventListener('pageshow', onPageShow);
@@ -119,6 +126,7 @@
       case 'settings': settings.update(m.settings); break;
       case 'clearCache': translator.clearCache(); break;
       case 'capture': translator.captureVisible(); break;
+      case 'batch': if (m.run) { if (running) batch.start().catch(() => {}); } else batch.stop(); break;
     }
   }
 

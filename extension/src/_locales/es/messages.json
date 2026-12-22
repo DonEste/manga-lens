@@ -343,5 +343,23 @@
   },
   "hostNotOurs": {
     "message": "No se pudo identificar el proceso del motor, así que no se detuvo."
+  },
+  "btnBatch": {
+    "message": "Traducir todo"
+  },
+  "btnBatchStop": {
+    "message": "Detener «Traducir todo»"
+  },
+  "batchPaged": {
+    "message": "Traduciendo página a página: $1 páginas hasta ahora. Deja esta pestaña a la vista."
+  },
+  "batchScroll": {
+    "message": "Traduciendo todas las páginas: $1 de $2."
+  },
+  "batchDone": {
+    "message": "Listo: $1 páginas traducidas. Vuelve a la primera página para leerlas."
+  },
+  "batchDoneErrors": {
+    "message": "Listo: $1 páginas traducidas y $2 con error. Vuelve a la primera página para leerlas."
   }
 }

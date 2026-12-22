@@ -71,7 +71,7 @@
       const current = this.targets.get(el);
       if (current && current.key === id.key) { if (current.phase === 'ready') current.view.refresh(); return; }
       if (current) this.invalidate(el);
-      if (!this.env.eligible(el)) return;
+      if (!(kind.eligible ? kind.eligible(el, this.env) : this.env.eligible(el))) return;
       const source = await kind.read(el, id, this.env);
       if (!source || !this.isActive() || this.targets.has(el)) return;
       if (Math.max(source.width, source.height) < LIMITS.MIN_NATURAL) return;

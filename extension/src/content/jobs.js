@@ -21,6 +21,7 @@
       requireDeps('PageJobs', o, ['runner', 'cache', 'onReady', 'onFailed']);
       Object.assign(this, { runner: o.runner, cache: o.cache, onReady: o.onReady, onFailed: o.onFailed });
       this.scheduler = new Scheduler({ run: (job) => this.#run(job), maxActive: 2, maxPrefetch: 1 });
+      this.batchKeys = new Set();     // pages of "translate everything": prefetch planning must not cancel them
     }
 
     has(pageKey) { return !!this.scheduler.get(pageKey); }
@@ -43,7 +44,34 @@
         job.spec = spec;
         this.#attach(job);
       });
+      for (const key of this.batchKeys) keep.add(key);
       this.scheduler.retainPrefetch(keep);
+    }
+
+    /**
+     * Every page of `specs`, in this order, behind what is on screen ("translate everything", scroll mode).
+     * Returns one promise per spec that resolves to true when the page is translated (or already was), false if not.
+     */
+    batch(specs) {
+      return specs.map((spec, i) => {
+        if (this.cache.has(spec.pageKey)) return Promise.resolve(true);
+        const existing = this.scheduler.get(spec.pageKey);
+        const job = existing ?? this.scheduler.submit(spec.pageKey, { priority: 1, order: 1000 + i });
+        job.spec ??= spec;
+        this.batchKeys.add(spec.pageKey);
+        this.#attach(job);
+        const done = () => { if (this.scheduler.get(spec.pageKey) !== job) this.batchKeys.delete(spec.pageKey); };
+        return job.promise.then(() => { done(); return true; }, () => { done(); return false; });
+      });
+    }
+
+    /** Stops "translate everything": its queued pages are dropped (pages someone looks at are kept). */
+    cancelBatch() {
+      for (const key of this.batchKeys) {
+        const job = this.scheduler.get(key);
+        if (job && job.priority === 1 && !job.users?.size) this.scheduler.cancel(key);
+      }
+      this.batchKeys.clear();
     }
 
     /** `target` no longer needs its page: a visible job nobody else waits for is cancelled. */

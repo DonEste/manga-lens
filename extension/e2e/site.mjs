@@ -97,6 +97,15 @@ im.onload = () => { redraw(); window.__drawn = true; };`,
   r.innerHTML = '<style>img{display:block;width:420px;height:auto}</style><img id="inner">'; r.getElementById('inner').src = '/gen/' + (this.getAttribute('n') || 1) + '.png'; } }
 customElements.define('manga-page', MangaPage);`,
   s: `const c = $('strip'); for (let i = 1; i <= 6; i++) { const im = document.createElement('img'); im.width = 600; im.height = 840; im.src = u(i); im.className = 'strip'; im.style.height = '840px'; c.append(im); }`,
+  u: `let n = +location.hash.slice(1) || 1; const T = +(P.get('pages') || 6);
+function go(k) { n = Math.max(1, Math.min(T, k)); $('page').src = u(n); history.replaceState(null, '', '#' + n); $('info').textContent = n + '/' + T; }
+addEventListener('keydown', (e) => { if (e.key == 'ArrowLeft') go(n + 1); if (e.key == 'ArrowRight') go(n - 1); });   // right-to-left, like hitomi.la
+window.go = go; go(n);`,
+  v: `let n = +location.hash.slice(1) || 1;
+function go(k) { n = Math.max(1, k); history.replaceState(null, '', '#' + n);
+  for (let i = 1; i <= 3; i++) $('s' + i).src = '/gen/' + (n * 10 + i) + '.png?w=600&h=280'; $('info').textContent = n; }
+addEventListener('keydown', (e) => { if (e.key == 'ArrowLeft') go(n + 1); });
+go(n);`,
   q: `$('ok').src = '/gen/1.png'; const port = P.get('site') || PORT; const eng = P.get('engine') || '8777';
 $('p127').src = 'http://127.0.0.1:' + port + '/gen/9.png'; $('plocal').src = 'http://localhost:' + port + '/gen/9.png?x=1';
 $('pnet').src = 'http://192.168.0.5:' + port + '/gen/9.png'; $('phealth').src = 'http://127.0.0.1:' + eng + '/v1/health';`,
@@ -136,6 +145,9 @@ const PAGES = {
   p: () => html('p · long webtoon strip', '<img id="strip" src="/strip/1.png?w=800&h=12000" width="800" height="12000" style="display:block;margin:0 auto" alt="">', ''),
   s: () => html('s · strip of 6 images (no lazy loading)', '<div id="strip"></div>', 's'),
   t: () => html('t · image behind a redirect to a private address', '<img id="page" class="one" src="/redir.png" alt="">', ''),
+  u: () => html('u · page by page, right to left (← is next)', '<img id="page" alt="">', 'u'),
+  v: () => html('v · one page cut into three strips', '<div id="pg" style="width:600px;margin:0 auto">' +
+    [1, 2, 3].map((i) => `<div><img id="s${i}" width="600" height="280" style="display:block" alt=""></div>`).join('') + '</div>', 'v'),
   q: () => html('q · public page pointing to private addresses', '<div class="two"><img id="ok" alt=""></div><img id="p127" alt=""><img id="plocal" alt=""><img id="pnet" alt=""><img id="phealth" alt="">', 'q'),
 };
 const INDEX = [
@@ -144,7 +156,7 @@ const INDEX = [
   ['g', 'Strict CSP', 'no blob:, no inline style'], ['h', 'Blob images', 'one revoked after load'], ['i', 'Rewrites', 'style and node re-rendered'],
   ['j', 'Do not translate', 'icon, banner, hidden, small, preload'], ['k', 'Hostile page', 'reads local.json, fake messages, aims at the engine'],
   ['l', 'Iframe', 'reader inside another origin'], ['m', 'Canvas', '?mode=ok or ?mode=tainted'], ['n', 'CSS background', 'div with background-image'],
-  ['o', 'Shadow DOM', 'open shadow root'], ['s', 'Strip, no lazy loading', 'six images in a column'], ['t', 'Private redirect', 'img behind a 302 to 127.0.0.1'], ['p', 'Webtoon strip', '800×12000'], ['q', 'Private addresses', 'use the public.* host']];
+  ['o', 'Shadow DOM', 'open shadow root'], ['s', 'Strip, no lazy loading', 'six images in a column'], ['t', 'Private redirect', 'img behind a 302 to 127.0.0.1'], ['p', 'Webtoon strip', '800×12000'], ['u', 'Right to left', '← turns to the next page, 6 pages'], ['v', 'Page in strips', 'three images stacked, like cmoa.jp'], ['q', 'Private addresses', 'use the public.* host']];
 
 // ------------------------------------------------------------------ server
 export async function startSite({ port = 0, engine = 8777 } = {}) {
@@ -197,7 +209,7 @@ export async function startSite({ port = 0, engine = 8777 } = {}) {
 Open the readers at <code>${HOSTS.reader}:${PORT}</code>. CDNs: <code>${HOSTS.cdn}</code>, <code>${HOSTS.ck}</code>.</p><ul style="line-height:1.9">${li}</ul>
 <p><small>Engine expected at 127.0.0.1:${engine}.</small></p>`);
     }
-    if ((m = p.match(/^\/([a-t])$/)) && !isCdn) {
+    if ((m = p.match(/^\/([a-v])$/)) && !isCdn && PAGES[m[1]]) {
       const k = m[1], f = url.searchParams.get('f') || 'gen', h = {};
       if (k === 'g') h['Content-Security-Policy'] = `default-src 'self'; img-src http://${HOSTS.cdn}:${PORT}; style-src 'self'; script-src 'self'`;
       return send(200, 'text/html; charset=utf-8', PAGES[k]({ port: PORT, f }), h);

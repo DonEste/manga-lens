@@ -40,8 +40,8 @@ test('wiring: constructors name what was not passed in', () => {
 // ------------------------------------------------------------------ kinds registry
 const fakeKind = (over = {}) => ({ name: 'fake', matches: () => false, identify: () => null, read: () => null, present: () => ({}), ...over });
 
-test('kinds: the shipped kinds are registered, image before canvas before background', () => {
-  assert.deepEqual(ML.kinds.all.map((k) => k.name), ['image', 'canvas', 'background']);
+test('kinds: the shipped kinds are registered, tiled before image before canvas before background', () => {
+  assert.deepEqual(ML.kinds.all.map((k) => k.name), ['tiled', 'image', 'canvas', 'background']);
   const img = { localName: 'img' }, canvas = { localName: 'canvas' }, div = { localName: 'div' }, script = { localName: 'script' };
   assert.equal(ML.kinds.of(img).name, 'image');
   assert.equal(ML.kinds.of(canvas).name, 'canvas');

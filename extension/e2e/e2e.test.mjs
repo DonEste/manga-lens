@@ -794,6 +794,55 @@ test('permissions: the click asks for the minimal origins (separate Chrome witho
   } finally { await g.close(); }
 });
 
+// ================================================================ pages in strips, "Translate everything"
+/** Waits until the popup shows the "done" line for `pages` pages and the button can start again. */
+async function batchFinished(p, pages, errors = 0) {
+  const want = await p.popup.eval(`chrome.i18n.getMessage('${errors ? 'batchDoneErrors' : 'batchDone'}', ['${pages}', '${errors}'])`);
+  await waitFor(() => p.popup.eval(`document.querySelector('#batch-status')?.textContent.trim()`).then((t) => t === want), { timeout: 30000, msg: `popup says "${want}"` });
+}
+
+test('v · a page cut into three strips is stitched, translated once and shown over all three', T, async (t) => {
+  if (!mockOnly(t)) return;
+  h.engine.reset();
+  await withTab('/v?f=gen#1', async (p) => {
+    await p.waitTranslated('#s1', { msg: 'translation over the stitched page' });
+    await sleep(500);
+    assert.deepEqual(h.engine.served.map((r) => r.size), [[600, 840]], 'one request with the three strips joined');
+    await p.key('ArrowLeft', 'ArrowLeft', 37);
+    await waitFor(() => h.engine.served.length === 2, { timeout: 15000, msg: 'the next page in strips is translated' });
+    assert.deepEqual(h.engine.served[1].size, [600, 840]);
+  });
+});
+
+test('translate everything · page by page: turns with ←, translates every page, then reading back is instant', T, async (t) => {
+  if (!mockOnly(t)) return;
+  h.engine.reset();
+  await withTab('/u?f=gen#1', async (p) => {
+    await translated(p, '#page', null, 1);
+    await p.popup.click('#batch');
+    await batchFinished(p, 6);
+    assert.equal(await p.eval('location.hash'), '#6', 'stopped at the last page');
+    const done = new Set(h.engine.served.map((r) => r.hash));
+    for (let n = 1; n <= 6; n++) assert.ok(done.has(hashOf(n)), `page ${n} was translated`);
+    h.engine.reset();
+    await p.eval('go(1)'); await translated(p, '#page', null, 1, 'back on page 1');
+    await p.eval('go(4)'); await translated(p, '#page', null, 4, 'page 4 from the cache');
+    assert.equal(h.engine.requests.length, 0, 'nothing asked again');
+  });
+});
+
+test('translate everything · scrolling reader: every image is queued in order without scrolling', T, async (t) => {
+  if (!mockOnly(t)) return;
+  h.engine.reset();
+  await withTab('/s?f=gen', async (p) => {
+    await p.popup.click('#batch');
+    await batchFinished(p, 6);
+    const order = h.engine.served.map((r) => r.hash);
+    for (let n = 1; n <= 6; n++) assert.ok(order.includes(hashOf(n)), `image ${n} was translated`);
+    assert.equal(await p.eval('scrollY'), 0, 'the page was not scrolled');
+  });
+});
+
 test('no console errors (extension, popup, pages)', T, async () => {
   const bad = h.errors.filter((e) => {
     if (/favicon/.test(e.text)) return false;

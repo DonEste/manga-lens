@@ -16,7 +16,10 @@ in its place. No page is sent to a cloud service.
 
 - Replaces the images in place, without breaking the site's reader.
 - Translates the next pages in advance, so turning the page does not mean waiting.
-- Supports single-page readers, double pages, vertical strips, long webtoons, canvas readers and background images.
+- Supports single-page readers, double pages, vertical strips, long webtoons, canvas readers, background images and pages
+  that the reader cuts into horizontal strips.
+- **Translate everything:** one button translates the whole chapter while you wait, then plays a short sound. In a
+  scrolling reader it queues every image; in a page-by-page reader it turns the pages with the arrow keys.
 - One key to switch between the original and the translation.
 - Your own glossary for names and recurring terms.
 - Asks for permission only for the sites you turn it on for.
@@ -70,7 +73,7 @@ python -m venv .venv
 ```
 
 Without the bridge, start the engine from the repository folder and keep the window open
-(`-Profile quality` for the better translator):
+(`-Translator quality` for the better translator):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
@@ -91,6 +94,18 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 | `Alt+O` | Switch between the original and the translation |
 
 Glossary, number of pages prepared in advance and per-site settings are in the extension's options page.
+
+### Translating a whole chapter first
+
+Some readers show one page at a time, so each page would otherwise mean a wait of a few seconds. Press
+**Translate everything** in the popup instead:
+
+- **Scrolling readers** (all pages under each other): every image is queued in reading order. Nothing scrolls.
+- **Page-by-page readers**: manga-lens waits until the page on screen is translated, presses the arrow key that turns the
+  page, checks that the page really changed (the address or the image), and repeats. It tries `←` first, as Japanese
+  readers do, and switches to `→` if the page number went down. Keep the tab in front while it runs.
+- When the last page is done you hear a short "thump". Go back to the first page: every page now comes from the cache.
+- Press the button again (**Stop**) to end it early. Pages already translated stay in the cache.
 
 ### Choosing the translation model
 

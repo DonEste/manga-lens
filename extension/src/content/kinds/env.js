@@ -16,6 +16,7 @@
    * @param {Stage} o.stage
    * @param {(el:Element)=>boolean} o.isNear   close to the viewport (from the element observer)
    * @param {() => void} o.onTainted     a canvas could not be read
+   * @param {(el:Element)=>void} [o.recheck]  look at an element again soon (a kind whose picture depends on others)
    */
   function createKindEnv(o) {
     requireDeps('the kind environment', o, ['settings', 'tweaks', 'probe', 'stage', 'isNear', 'onTainted']);
@@ -33,6 +34,7 @@
         return r.width >= settings.minSize && r.height >= settings.minSize;
       },
       markTainted: o.onTainted,
+      recheck: o.recheck ?? (() => {}),
     });
   }
 

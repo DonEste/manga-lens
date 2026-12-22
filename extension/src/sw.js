@@ -4,6 +4,7 @@ import { AppError, t } from './shared/errors.js';
 import { hostPattern, isSafePattern } from './shared/patterns.js';
 import { validateRows } from './shared/glossary.js';
 import { loadAll } from './shared/settings.js';
+import { cleanBatch } from './shared/status.js';
 import {
   activate, cleanupTab, deactivate, notify, reconcilePrivateBlock, settingsFor, syncContentScripts, toggleOriginal,
   updateBadge,
@@ -48,6 +49,9 @@ async function fromPage(msg) {
     case 'deactivate': await deactivate(tabId); return { ok: true };
     case 'toggleOriginal': return toggleOriginal(tabId);
     case 'retry': await notify(tabId, { action: 'retry' }); return { ok: true };
+    case 'offscreen:ready': return { ok: true };
+    case 'batchStart': await notify(tabId, { action: 'batch', run: true }, { frameId: 0 }); return { ok: true };
+    case 'batchStop': await notify(tabId, { action: 'batch', run: false }, { frameId: 0 }); return { ok: true };
     case 'capture': await grantCapture(tabId); await notify(tabId, { action: 'capture' }, { frameId: 0 }); return { ok: true };
     case 'clearCache': await broadcast({ action: 'clearCache' }); return { ok: true };
     case 'glossaryGet': return { ok: true, glossary: await getGlossary() };
@@ -86,15 +90,33 @@ async function engineCommand(cmd, profile) {
   }
 }
 
+// ---------------------------------------------------------------- "translate everything" finished: a short sound
+const OFFSCREEN = 'offscreen.html';
+
+async function playDone() {
+  if (!(await chrome.offscreen.hasDocument?.())) {
+    const ready = new Promise((ok) => {
+      const on = (m, s) => { if (s.id === chrome.runtime.id && m?.type === 'offscreen:ready') { chrome.runtime.onMessage.removeListener(on); ok(); } };
+      chrome.runtime.onMessage.addListener(on);
+      setTimeout(ok, 2000);
+    });
+    await chrome.offscreen.createDocument({ url: OFFSCREEN, reasons: ['AUDIO_PLAYBACK'], justification: 'Sound when every page is translated' });
+    await ready;
+  }
+  await chrome.runtime.sendMessage({ type: 'offscreen:play' }).catch(() => {});
+}
+
 async function fromContent(msg, sender) {
   if (msg.type === 'hello') return hello(sender);
   const { tabId } = await validateSender(sender);
   if (msg.type === 'health') return health();
+  if (msg.type === 'batchDone') { await playDone().catch(() => {}); return { ok: true }; }
   if (msg.type === 'status') {
     const n = (v) => (Number.isInteger(v) && v >= 0 ? Math.min(v, 100000) : 0);
     await setFrameStatus(tabId, sender.frameId, {
       translated: n(msg.translated), working: n(msg.working), errors: n(msg.errors), waiting: n(msg.waiting),
       tainted: !!msg.tainted,
+      batch: cleanBatch(msg.batch),
       message: typeof msg.message === 'string' ? msg.message.slice(0, 160) : '',
       missingHosts: (Array.isArray(msg.missingHosts) ? msg.missingHosts : [])
         .filter((h) => typeof h === 'string' && isSafePattern(h)).slice(0, 6),

@@ -4,13 +4,14 @@ import { classifyPage, hostPattern, isSafePattern, neededPatterns, patternLabel 
 import { LIMITS, clampedFields, effective, loadAll, saveSite } from './shared/settings.js';
 import { isLoopbackHost } from './shared/hosts.js';
 import { localizePage, msg, setText } from './shared/i18n-dom.js';
-import { engineButtons, preferredProfile } from './shared/engine-ui.js';
+import { batchView, engineButtons, preferredProfile } from './shared/engine-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
   engine: $('engine-status'), message: $('message'), toggle: $('toggle'), original: $('original'), counter: $('counter'),
   grant: $('grant'), retry: $('retry'), capture: $('capture'), captureBox: $('capture-box'), siteBox: $('site-box'),
   auto: $('site-auto'), prefetch: $('site-prefetch'), minSize: $('site-min'), siteMsg: $('site-msg'),
+  batch: $('batch'), batchStatus: $('batch-status'),
   controls: $('engine-controls'), profile: $('engine-profile'), start: $('engine-start'), stop: $('engine-stop'),
 };
 
@@ -157,6 +158,12 @@ function render(r = aggregate([])) {
   if (!el.grant.hidden) setText(el.grant, msg('btnGrant', missingHosts.map(patternLabel).slice(0, 2).join(', ') + (missingHosts.length > 2 ? '…' : '')));
   el.retry.hidden = !active || (r.errors === 0 && r.waiting === 0);
   el.captureBox.hidden = !active || !r.tainted;
+  const b = batchView(active, r.batch);
+  el.batch.hidden = !b.button;
+  if (b.button) setText(el.batch, msg(b.button));
+  el.batch.dataset.running = String(!!r.batch?.running);
+  el.batchStatus.hidden = !b.text;
+  if (b.text) setText(el.batchStatus, msg(b.text, ...b.args));
   if (active && r.errors && r.message) note(r.message);
   else if (supported && !el.message.dataset.sticky) note('');
 }
@@ -231,6 +238,11 @@ async function activate(request) {
 el.original.addEventListener('click', async () => {
   const r = await send({ type: 'toggleOriginal' });
   if (r && r.ok === false) note(r.error);
+  await readState();
+});
+
+el.batch.addEventListener('click', async () => {
+  await send({ type: el.batch.dataset.running === 'true' ? 'batchStop' : 'batchStart' });
   await readState();
 });
 

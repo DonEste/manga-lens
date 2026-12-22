@@ -20,9 +20,9 @@ from the click on *Turn translation on* to the image on the page). Load `src/` w
 | Area | Files |
 |---|---|
 | Wiring | `wiring.js` (`provide` / `use` / `requireDeps`), `main.js` (the composition root: creates every object, passes each what it needs, runs the lifecycle and the health polling) |
-| Kinds of page elements | `kinds/registry.js` (the interface and the registry), `kinds/image.js`, `kinds/canvas.js`, `kinds/background.js`, `kinds/env.js` (what a kind may use) |
+| Kinds of page elements | `kinds/registry.js` (the interface and the registry), `kinds/tiled.js` (a page cut into stacked strips, checked before `image`) + `stitch-plan.js` (pure geometry), `kinds/image.js`, `kinds/canvas.js`, `kinds/background.js`, `kinds/env.js` (what a kind may use) |
 | Observing the page | `sources.js` (IntersectionObserver / MutationObserver / shadow roots), `idle-queue.js`, `site-tweaks.js` |
-| Deciding | `translator.js` (per element: identify → read → job → show), `targets.js` (the elements being translated), `prefetcher.js` + `prefetch-plan.js` (pure planner), `reading-order.js`, `page-settings.js`, `status.js` (what the popup is told) |
+| Deciding | `translator.js` (per element: identify → read → job → show), `targets.js` (the elements being translated), `prefetcher.js` + `prefetch-plan.js` (pure planner), `batch.js` + `batch-plan.js` ("Translate everything": scrolling or page by page, pure decisions apart), `reading-order.js`, `page-settings.js`, `status.js` (what the popup is told) |
 | Jobs | `jobs.js` (one job per page, results to the waiting targets), `scheduler.js` (priorities, pre-emption), `page-runner.js` (worker round trip, retry, fallback, cache), `tall-strip.js` + `tall-plan.js` + `tiles.js` (tall strips: cut, translate, stitch), `bus.js` (messages and Ports to the worker), `lru-cache.js` |
 | Presentation | `present/sibling-view.js` + `present/painters.js` (next to an `<img>` or a background), `present/overlay-view.js` + `present/layer.js` (fixed layer: canvas, tall strips in progress, badges), `present/tall-progress.js`, `present/frame-batch.js` (one read/write pass per frame), `present/layout-watch.js` (layout shifts), `snapshot.js` (screenshot) |
 | Small helpers | `urls.js`, `viewport.js`, `image-io.js` |
@@ -41,9 +41,11 @@ or SVG `<image>` tomorrow). Everything the extension knows about a kind lives in
      element: right for anything whose picture is inside it) or `OverlayView` (a rectangle in the fixed layer).
    - optional: `selector` (to find the elements quickly), `discover` (for kinds without a selector), `sourceAttributes` /
      `contentAttributes` / `watchStyle` / `repaints` (when to look again), `tallStrips`, `ordered` (takes part in page numbering and
-     prefetch), `pageBytes`, `prefetchCandidate`, `relatedElement`, `styleHint`.
+     prefetch), `pageBytes`, `prefetchCandidate`, `relatedElement`, `styleHint`, and `eligible(el, env)` when "near and big enough"
+     must be measured on something other than the element itself (`tiled` measures the whole stack of strips).
 2. Add the file to `src/background/content-files.js`, after the kinds that should win ties and before `content/sources.js`. The first
    kind whose `matches()` is true owns the element, so register specific kinds before general ones (`background` matches almost everything).
+   A kind that refines another one can say so: `kinds.register(def, { before: 'image' })` puts it ahead of `image` in the lookup.
 3. Add a unit test next to the ones in `tests/unit/content-modules.test.mjs` (the helper `loadContent()` runs the scripts in node
    with fake globals) and, if it needs real layout, a case in `e2e/`.
 
@@ -91,13 +93,33 @@ Entries only add to the defaults. The lists are short and explicit on purpose: n
 ## Test hooks and popup ids
 `popup.html?tab=<id>` targets a tab other than the active one. Ids: `#toggle`, `#original` (both carry `data-active` = true|false;
 their label says what they do, so they are not `aria-pressed` toggle buttons), `#engine-status` (`data-status` = off|loading|ready|error),
-`#counter`, `#grant`, `#retry`, `#capture`. Live regions (`role=status`) are only rewritten when their text changes.
+`#counter`, `#grant`, `#retry`, `#capture`, `#batch` (Translate everything / Stop) and `#batch-status` (its progress line),
+`#engine-profile`, `#engine-start`, `#engine-stop`. Live regions (`role=status`) are only rewritten when their text changes.
 
 ## Tests
 - `node --test "tests/unit/*.test.mjs"` – pure logic and the background modules with fakes: scheduler, jobs, prefetch planner, tall-strip
   planning, kinds registry, translator orchestration, page runner fallback rules, wiring errors, site tweaks, tiles, cache, ordering,
   URL/host rules, download timeouts, permission patterns, settings, glossary, referer gate, DNR rules, manifest/locales.
 - Browser tests live in `../e2e/` (real headless Chrome, mock engine); see its README.
+
+## Translate everything
+`content/batch.js` runs it; every decision it makes is a pure function in `content/batch-plan.js`.
+- **Mode:** two or more pages below the screen mean a scrolling reader; otherwise the reader is taken to show one page (or a spread) at a time.
+- **Scrolling:** each page element's source (`prefetchCandidate`) goes to `PageJobs.batch()`, which submits them as priority-1 jobs in
+  reading order. Batch jobs are not cancelled by the prefetch planner; `cancelBatch()` ends them.
+- **Page by page:** wait until every eligible element on screen is translated (or failed), remember their keys, press the arrow key
+  (`keydown`/`keyup` on the focused element, bubbling), and wait up to 6 s for the URL or the on-screen keys to change. The first turn
+  checks the page number in the URL: if it went down, the reader is left-to-right and the other arrow is used. It stops when nothing
+  changes, when the reader shows a page already seen (it went round), after 400 pages, or when the user stops it.
+- **Done:** the content script sends `batchDone`; the worker opens `offscreen.html` (reason `AUDIO_PLAYBACK`), which synthesises the
+  thump with Web Audio (`shared/sound.js`) and closes itself.
+
+## Pages cut into strips
+Some readers (cmoa.jp) draw each page as several images stacked with no gap. Translated one by one, a speech bubble crossing a cut is
+read in halves. `kinds/tiled.js` recognises such a stack (2–8 images of the same natural width, aligned, touching, together no taller
+than 2.4× their width; see `stitch-plan.js`), lets the first strip stand for the page, joins the strips on a canvas and shows the
+translation over the whole stack in the fixed layer. Strips from another site that the page cannot read fall back to the
+"translate what is visible" screenshot, like a tainted canvas.
 
 ## Known limits
 - A public hostname that resolves to a private IP is not detected (DNS is invisible to extensions). Mitigation: on public pages only

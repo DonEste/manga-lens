@@ -19,6 +19,7 @@
       this.missing = new Set();      // host patterns without permission
       this.tainted = false;          // a canvas could not be read
       this.message = '';
+      this.batch = null;             // progress of "translate everything" (batch.js)
       this.timer = 0;
     }
 
@@ -28,6 +29,8 @@
 
     setMessage(message) { this.message = message; this.schedule(); }
 
+    setBatch(progress) { this.batch = progress; this.schedule(); }
+
     /** Forgets what went wrong (before trying again). */
     clearIssues() { this.message = ''; this.missing.clear(); }
 
@@ -35,7 +38,7 @@
       if (this.timer || !this.isActive()) return;
       this.timer = setTimeout(() => {
         this.timer = 0;
-        this.bus.send({ type: 'status', ...this.counts(), missingHosts: [...this.missing], tainted: this.tainted, message: this.message });
+        this.bus.send({ type: 'status', ...this.counts(), missingHosts: [...this.missing], tainted: this.tainted, message: this.message, batch: this.batch });
       }, 300);
     }
 
@@ -44,6 +47,7 @@
       this.timer = 0;
       this.clearIssues();
       this.tainted = false;
+      this.batch = null;
     }
   }
 

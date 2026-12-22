@@ -343,5 +343,23 @@
   },
   "hostNotOurs": {
     "message": "The engine process could not be identified, so it was not stopped."
+  },
+  "btnBatch": {
+    "message": "Translate everything"
+  },
+  "btnBatchStop": {
+    "message": "Stop translating everything"
+  },
+  "batchPaged": {
+    "message": "Translating page by page: $1 pages so far. Keep this tab in front."
+  },
+  "batchScroll": {
+    "message": "Translating every page: $1 of $2."
+  },
+  "batchDone": {
+    "message": "Done: $1 pages translated. Go back to the first page to read them."
+  },
+  "batchDoneErrors": {
+    "message": "Done: $1 pages translated, $2 failed. Go back to the first page to read them."
   }
 }
