@@ -13,12 +13,18 @@ import json
 import time
 
 import numpy as np
-from PIL import Image
-
-from common import data_dir, edit_distance, iou, load_reference, normalize_ja, parse_options, results_dir
-
+from common import (
+    data_dir,
+    edit_distance,
+    iou,
+    load_reference,
+    normalize_ja,
+    parse_options,
+    results_dir,
+)
 from manga_lens.config import load_config
 from manga_lens.factory import build_pipeline
+from PIL import Image
 
 
 def main() -> None:

@@ -15,13 +15,11 @@ import threading
 import time
 
 import numpy as np
-from PIL import Image
-
 from common import data_dir, load_reference, results_dir
-
 from manga_lens.config import load_config
 from manga_lens.factory import build_pipeline
 from manga_lens.types import Context
+from PIL import Image
 
 
 def vram_mib() -> tuple[int, int]:

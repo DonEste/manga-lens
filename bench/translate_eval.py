@@ -14,9 +14,12 @@ import time
 from pathlib import Path
 
 from common import chrf, load_reference, load_spanish_references, results_dir
-
 from manga_lens.languages import get, prompt_notes
-from manga_lens.runtime.llama_server import HttpLlamaClient, LlamaServer, find_llama_server
+from manga_lens.runtime.llama_server import (
+    HttpLlamaClient,
+    LlamaServer,
+    find_llama_server,
+)
 from manga_lens.translators.llama_json import LlamaJsonTranslator
 from manga_lens.translators.prompts import PromptVariant, instruction_for
 from manga_lens.types import Context

@@ -19,7 +19,7 @@ COMMIT = "59341ad922284a8be219b7784feb5a79779a1447"
 def fetch(url: str) -> bytes:
     if not url.startswith("https://"):
         raise ValueError(url)
-    with urllib.request.urlopen(url, timeout=60) as r:  # noqa: S310 - fixed https host
+    with urllib.request.urlopen(url, timeout=60) as r:
         return r.read()
 
 
