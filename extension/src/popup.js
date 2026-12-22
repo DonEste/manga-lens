@@ -4,12 +4,14 @@ import { classifyPage, hostPattern, isSafePattern, neededPatterns, patternLabel 
 import { LIMITS, clampedFields, effective, loadAll, saveSite } from './shared/settings.js';
 import { isLoopbackHost } from './shared/hosts.js';
 import { localizePage, msg, setText } from './shared/i18n-dom.js';
+import { engineButtons, preferredProfile } from './shared/engine-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const el = {
   engine: $('engine-status'), message: $('message'), toggle: $('toggle'), original: $('original'), counter: $('counter'),
   grant: $('grant'), retry: $('retry'), capture: $('capture'), captureBox: $('capture-box'), siteBox: $('site-box'),
   auto: $('site-auto'), prefetch: $('site-prefetch'), minSize: $('site-min'), siteMsg: $('site-msg'),
+  controls: $('engine-controls'), profile: $('engine-profile'), start: $('engine-start'), stop: $('engine-stop'),
 };
 
 let tabId = null;
@@ -30,13 +32,69 @@ function note(text) {
 }
 
 // ---------------------------------------------------------------- engine
+let hostState = null;     // last reply of the native host (no token), null when it is not installed
+let engineBusy = false;
+let hostChecked = false;
+
+function renderEngineControls() {
+  const b = engineButtons(hostState, el.profile.value);
+  el.controls.hidden = !b.controls;
+  if (!b.controls) return;
+  for (const opt of el.profile.options) {
+    const p = hostState.profiles.find((x) => x.name === opt.value);
+    const label = msg(opt.value === 'fast' ? 'profileFast' : 'profileQuality');
+    opt.disabled = !p?.installed;
+    setText(opt, p?.installed ? label : msg('profileMissing', label));
+  }
+  el.start.hidden = !b.start;
+  if (b.start) setText(el.start, msg(b.start));
+  el.stop.hidden = !b.stop;
+  el.start.disabled = el.stop.disabled = engineBusy || !!el.profile.selectedOptions[0]?.disabled;
+  el.stop.disabled = engineBusy;
+}
+
+async function refreshHost() {
+  let r;
+  try { r = await chrome.runtime.sendMessage({ type: 'engineState' }); } catch { r = null; }
+  hostState = r?.host && r.ok ? r : null;
+  hostChecked = true;
+  if (hostState) {
+    const preferred = preferredProfile(hostState);
+    if (preferred && !el.profile.dataset.touched) el.profile.value = preferred;
+  } else if (r?.host && r.error) {
+    note(r.error);
+  }
+  renderEngineControls();
+  refreshEngine();
+}
+
+async function engineAction(type) {
+  engineBusy = true;
+  renderEngineControls();
+  if (type === 'engineStart') { el.engine.dataset.status = 'loading'; setText(el.engine, msg('engineStarting')); }
+  try {
+    const r = await chrome.runtime.sendMessage({ type, profile: el.profile.value });
+    if (r?.ok) { hostState = { ...hostState, ...r }; note(''); } else note(r?.error || msg('activateFailed'));
+  } catch {
+    note(msg('activateFailed'));
+  } finally {
+    engineBusy = false;
+    renderEngineControls();
+    refreshEngine();
+  }
+}
+
+el.profile.addEventListener('change', () => { el.profile.dataset.touched = '1'; renderEngineControls(); });
+el.start.addEventListener('click', () => engineAction('engineStart'));
+el.stop.addEventListener('click', () => engineAction('engineStop'));
+
 async function refreshEngine() {
   let h;
   try { h = await chrome.runtime.sendMessage({ type: 'engine' }); } catch { h = { status: 'off' }; }
   const status = ['off', 'loading', 'ready', 'error'].includes(h?.status) ? h.status : 'error';
   el.engine.dataset.status = status;
   setText(el.engine, {
-    off: h?.message || msg('engineOff'),
+    off: hostChecked && !hostState ? `${msg('engineOff')} ${msg('hostMissing')}` : msg('engineOff'),
     loading: msg('engineLoading'),
     ready: msg('engineReady'),
     error: h?.message ? msg('engineError', h.message) : msg('engineErrorGeneric'),
@@ -194,6 +252,7 @@ async function init() {
   const param = new URLSearchParams(location.search).get('tab');
   tabId = param ? Number(param) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   refreshEngine();
+  refreshHost();
   setInterval(refreshEngine, 3000);
   chrome.storage.onChanged.addListener((_c, area) => { if (area === 'session') readState(); });
   if (!Number.isInteger(tabId)) { note(msg('noTab')); render(); return; }

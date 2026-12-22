@@ -1,5 +1,6 @@
 // Client for the local engine (docs/ARCHITECTURE.md). Only the service worker talks to it; the token never leaves here.
 import { AppError, t } from '../shared/errors.js';
+import { hostCall } from './native.js';
 
 const DEFAULT_PORT = 8777;
 
@@ -24,25 +25,55 @@ export function classify(status, body) {
 
 let cfg = null;
 let cfgAt = 0;
+let hostDownUntil = 0;
+const HOST_RETRY_MS = 30_000;
 
-/** Reads `local.json` ({"port","token"}) from the extension folder. */
-export async function readConfig(force = false) {
-  if (!force && cfg && Date.now() - cfgAt < 10_000) return cfg;
-  let j;
+/** `local.json` ({"port","token"}), written into the extension folder by `start.ps1`; null if absent or invalid. */
+async function fromLocalJson() {
   try {
     const r = await fetch(chrome.runtime.getURL('local.json'), { cache: 'no-store' });
-    if (!r.ok) throw new Error('missing');
-    j = await r.json();
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (typeof j?.token !== 'string' || j.token.length < 8) return null;
+    return { port: Number.isInteger(j.port) && j.port > 0 && j.port < 65536 ? j.port : DEFAULT_PORT, token: j.token };
+  } catch { return null; }
+}
+
+/** Port and token from the native host (kept in storage.session, which content scripts cannot read). */
+async function fromHost(force) {
+  if (!force) {
+    const { engineCfg } = await chrome.storage.session.get('engineCfg');
+    if (engineCfg?.token) return engineCfg;
+  }
+  if (Date.now() < hostDownUntil) return null;
+  try {
+    const s = await hostCall({ cmd: 'status' });
+    return rememberHostState(s);
   } catch {
+    hostDownUntil = Date.now() + HOST_RETRY_MS;
+    return null;
+  }
+}
+
+/** Keeps the port and token of a host reply for the next requests. */
+export async function rememberHostState(state) {
+  const c = { port: state.port, token: state.token };
+  await chrome.storage.session.set({ engineCfg: c });
+  cfg = c;
+  cfgAt = Date.now();
+  hostDownUntil = 0;
+  return c;
+}
+
+/** Where the engine listens and its token: local.json (start script), else the native host. */
+export async function readConfig(force = false) {
+  if (!force && cfg && Date.now() - cfgAt < 10_000) return cfg;
+  const c = (await fromLocalJson()) ?? (await fromHost(force));
+  if (!c) {
     cfg = null;
     throw new AppError('noConfig', t('engineOff'), { wait: true });
   }
-  if (typeof j?.token !== 'string' || j.token.length < 8) {
-    cfg = null;
-    throw new AppError('noConfig', t('engineOff'), { wait: true });
-  }
-  const port = Number.isInteger(j.port) && j.port > 0 && j.port < 65536 ? j.port : DEFAULT_PORT;
-  cfg = { port, token: j.token };
+  cfg = c;
   cfgAt = Date.now();
   return cfg;
 }
@@ -58,7 +89,7 @@ export async function health() {
   try {
     const r = await fetch(`http://127.0.0.1:${c.port}/v1/health`, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     const j = await r.json();
-    if (j.status === 'ready' || j.status === 'loading') return { status: j.status, version: j.version, port: c.port };
+    if (j.status === 'ready' || j.status === 'loading') return { status: j.status, version: j.version, port: c.port, profile: j.profile ?? null };
     return { status: 'error', message: String(j.message || t('errEngineLoadFailed')).slice(0, 200), port: c.port };
   } catch {
     return { status: 'off', message: t('engineOff'), port: c.port };

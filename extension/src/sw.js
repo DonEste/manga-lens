@@ -8,7 +8,8 @@ import {
   activate, cleanupTab, deactivate, notify, reconcilePrivateBlock, settingsFor, syncContentScripts, toggleOriginal,
   updateBadge,
 } from './background/activation.js';
-import { getGlossary, health, putGlossary } from './background/engine.js';
+import { getGlossary, health, putGlossary, rememberHostState } from './background/engine.js';
+import { PROFILES, hostCall, publicState } from './background/native.js';
 import { grantCapture, handleJob, validateSender } from './background/job.js';
 import { clearFrameStatuses, getActivation, listActivations, setFrameStatus } from './background/state.js';
 
@@ -40,6 +41,9 @@ async function fromPage(msg) {
   const tabId = msg.tabId;
   switch (msg.type) {
     case 'engine': return health();
+    case 'engineState': return engineState();
+    case 'engineStart': return engineCommand('start', msg.profile);
+    case 'engineStop': return engineCommand('stop');
     case 'activate': return activate(tabId);
     case 'deactivate': await deactivate(tabId); return { ok: true };
     case 'toggleOriginal': return toggleOriginal(tabId);
@@ -54,6 +58,31 @@ async function fromPage(msg) {
       return { ok: true };
     }
     default: throw new AppError('message', t('errMessage'));
+  }
+}
+
+// ---------------------------------------------------------------- engine control (native host)
+async function engineState() {
+  try {
+    const s = await hostCall({ cmd: 'status' });
+    await rememberHostState(s);
+    const { engineProfile } = await chrome.storage.local.get('engineProfile');
+    return { ok: true, host: true, chosen: PROFILES.includes(engineProfile) ? engineProfile : null, ...publicState(s) };
+  } catch (e) {
+    return { ok: false, host: e.code !== 'noHost', error: e.message };
+  }
+}
+
+async function engineCommand(cmd, profile) {
+  if (cmd === 'start' && !PROFILES.includes(profile)) throw new AppError('message', t('errMessage'));
+  try {
+    const s = await hostCall(cmd === 'start' ? { cmd, profile } : { cmd });
+    await rememberHostState(s);
+    if (cmd === 'start') await chrome.storage.local.set({ engineProfile: profile });
+    if (s.running) await broadcast({ action: 'retry' });
+    return { ok: true, host: true, ...publicState(s) };
+  } catch (e) {
+    return { ok: false, host: e.code !== 'noHost', error: e.message };
   }
 }
 

@@ -42,7 +42,7 @@
     "message": "Respuesta inesperada del motor ($1)."
   },
   "engineOff": {
-    "message": "Motor apagado. Arráncalo con el script de inicio."
+    "message": "El motor está apagado."
   },
   "errSender": {
     "message": "Remitente no válido."
@@ -301,5 +301,47 @@
   },
   "errTimeout": {
     "message": "El servidor de la imagen tardó demasiado en responder."
+  },
+  "engineStarting": {
+    "message": "Iniciando el motor…"
+  },
+  "engineModel": {
+    "message": "Traductor"
+  },
+  "profileFast": {
+    "message": "Rápido (Index-Translate 2B)"
+  },
+  "profileQuality": {
+    "message": "Mejor (Gemma 4 E4B)"
+  },
+  "profileMissing": {
+    "message": "$1 — no descargado"
+  },
+  "btnEngineStart": {
+    "message": "Iniciar motor"
+  },
+  "btnEngineRestart": {
+    "message": "Reiniciar con este traductor"
+  },
+  "btnEngineStop": {
+    "message": "Detener motor"
+  },
+  "hostMissing": {
+    "message": "Inicia el motor con scripts\\start.ps1, o ejecuta scripts\\install.ps1 para que la extensión pueda iniciarlo."
+  },
+  "hostFailed": {
+    "message": "No se pudo controlar el motor: $1"
+  },
+  "hostMissingModel": {
+    "message": "Ese traductor no está descargado. Vuelve a ejecutar scripts\\install.ps1 y elígelo."
+  },
+  "hostForeign": {
+    "message": "Hay un motor abierto desde una terminal. Cierra esa ventana primero."
+  },
+  "hostStartFailed": {
+    "message": "El motor se cerró justo al iniciar. Mira logs\\engine.log en la carpeta de datos de manga-lens."
+  },
+  "hostNotOurs": {
+    "message": "No se pudo identificar el proceso del motor, así que no se detuvo."
   }
 }

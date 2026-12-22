@@ -12,6 +12,17 @@
     <h1>manga-lens</h1>
 
     <p id="engine-status" data-status="loading" role="status" aria-live="polite" data-i18n="engineChecking">Checking the engine…</p>
+    <div id="engine-controls" hidden>
+      <label class="field"><span data-i18n="engineModel">Translator</span>
+        <select id="engine-profile">
+          <option value="fast" data-i18n="profileFast">Fast</option>
+          <option value="quality" data-i18n="profileQuality">Better</option>
+        </select></label>
+      <div class="row">
+        <button id="engine-start" type="button" class="primary" data-i18n="btnEngineStart">Start engine</button>
+        <button id="engine-stop" type="button" hidden data-i18n="btnEngineStop">Stop engine</button>
+      </div>
+    </div>
     <p id="message" class="note" role="status" aria-live="polite" hidden></p>
 
     <div class="row">

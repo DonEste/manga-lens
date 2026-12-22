@@ -61,10 +61,15 @@ const HOST_TWEAKS = { 'reader.example': { lazyAttributes: ['data-page'], placeho
 ```
 Entries only add to the defaults. The lists are short and explicit on purpose: nothing is guessed from other attributes.
 
-## Permissions (nothing added in phases 3–5)
+## Permissions
 - `activeTab` + `scripting`: inject into the page the user turned on; capture the visible tab on request.
 - `storage`: session state (worker restarts), settings and per-site list (`storage.local`).
 - `declarativeNetRequestWithHostAccess`: Referer for downloads of hotlink-protected images; block private addresses.
+- `nativeMessaging`: start, stop and restart the engine through the host that `scripts/install.ps1` registers
+  (`com.manga_lens.engine`, see docs/ARCHITECTURE.md). Chrome shows it as "communicate with cooperating native applications".
+- `offscreen`: an offscreen document plays the short sound at the end of "Translate everything"; it has no other use.
+- The manifest has a fixed `key`, so the extension id (and the native host's `allowed_origins`) does not depend on the
+  folder it is loaded from.
 - `host_permissions` `http://127.0.0.1/*`: the engine. `optional_host_permissions` `http(s)://*/*`: asked per site / image host
   when the user turns translation on, and removed from the options page.
 - No `webNavigation`, no `tabs`, no `<all_urls>`, no content scripts declared in the manifest.

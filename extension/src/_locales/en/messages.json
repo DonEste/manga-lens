@@ -42,7 +42,7 @@
     "message": "Unexpected engine response ($1)."
   },
   "engineOff": {
-    "message": "Engine is off. Start it with the start script."
+    "message": "The engine is off."
   },
   "errSender": {
     "message": "Invalid sender."
@@ -301,5 +301,47 @@
   },
   "errTimeout": {
     "message": "The image server took too long to answer."
+  },
+  "engineStarting": {
+    "message": "Starting the engine…"
+  },
+  "engineModel": {
+    "message": "Translator"
+  },
+  "profileFast": {
+    "message": "Fast (Index-Translate 2B)"
+  },
+  "profileQuality": {
+    "message": "Better (Gemma 4 E4B)"
+  },
+  "profileMissing": {
+    "message": "$1 — not downloaded"
+  },
+  "btnEngineStart": {
+    "message": "Start engine"
+  },
+  "btnEngineRestart": {
+    "message": "Restart with this translator"
+  },
+  "btnEngineStop": {
+    "message": "Stop engine"
+  },
+  "hostMissing": {
+    "message": "Start the engine with scripts\\start.ps1, or run scripts\\install.ps1 so the extension can start it."
+  },
+  "hostFailed": {
+    "message": "Could not control the engine: $1"
+  },
+  "hostMissingModel": {
+    "message": "That translator is not downloaded. Run scripts\\install.ps1 again and choose it."
+  },
+  "hostForeign": {
+    "message": "An engine started from a terminal is running. Close that window first."
+  },
+  "hostStartFailed": {
+    "message": "The engine stopped right after starting. See logs\\engine.log in the manga-lens data folder."
+  },
+  "hostNotOurs": {
+    "message": "The engine process could not be identified, so it was not stopped."
   }
 }
