@@ -106,7 +106,7 @@ flowchart LR
   subgraph Engine["Local engine (127.0.0.1)"]
     S[HTTP server<br/>queue, cache, glossary] --> D[Detect text and bubbles<br/>RF-DETR]
     D --> R[Read Japanese<br/>Hayai OCR]
-    R --> T[Translate<br/>Index-Translate 2B on llama.cpp]
+    R --> T[Translate<br/>Index-Translate 2B or Gemma 4 on llama.cpp]
     R --> E[Erase text<br/>LaMa]
     T --> Y[Typeset Spanish]
     E --> Y
@@ -118,7 +118,9 @@ Each stage is an independent adapter behind a small interface, chosen in `config
 model, add it to the model manifest and change one line. See [docs/ADDING_A_MODEL.md](docs/ADDING_A_MODEL.md).
 
 The full design, the HTTP API and the order in which components call each other are in
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Why these models were chosen, with measurements and sample pages, is in
+[docs/research/MODEL_COMPARISON.md](docs/research/MODEL_COMPARISON.md); the scripts behind it are in
+[bench/](bench/README.md).
 
 ## Privacy and security
 

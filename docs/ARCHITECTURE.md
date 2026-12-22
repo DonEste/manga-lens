@@ -14,9 +14,132 @@ web page ── content script ── service worker ──HTTP 127.0.0.1──�
 |---|---|
 | `engine/` | Python package `manga_lens` (HTTP server and translation pipeline) |
 | `extension/` | Chrome extension (Manifest V3, plain JavaScript, no build step); see [Extension](#extension-extensionsrc) and `extension/README.md` |
-| `docs/` | Architecture, adding a model |
+| `docs/` | Architecture, adding a model, [model comparison](research/MODEL_COMPARISON.md) |
+| `bench/` | Quality benchmark (reading, translation, speed) used to choose the models |
 | `scripts/` | `start.ps1`: starts the server for the unpacked extension |
 | `.github/workflows/` | CI and release packaging |
+
+## Diagrams
+
+### The programs and how they talk
+
+```mermaid
+flowchart LR
+  subgraph CHROME["Chrome (extension/src)"]
+    POP["popup.js / options.js"]
+    SW["Service worker: sw.js + background/*"]
+    CS["Content scripts: content/*"]
+    PAGE["Web page (images)"]
+    POP -->|"messages"| SW
+    SW -->|"executeScript + commands"| CS
+    CS <-->|"watches and replaces"| PAGE
+    CS <-->|"job Port (base64 chunks)"| SW
+  end
+
+  subgraph ENGINE["Python engine (engine/src/manga_lens): manga-lens serve"]
+    H["server/handler.py: HTTP on 127.0.0.1:8777"]
+    CA["server/cache.py: disk cache"]
+    GL["server/glossary.py"]
+    SE["server/sessions.py: earlier pages"]
+    Q["server/queue.py: priority queue, one worker"]
+    P["pipeline.py: Pipeline.process"]
+    H --> CA
+    H --> GL
+    H --> Q
+    Q --> P
+    Q --> SE
+  end
+
+  subgraph MODELS["Models"]
+    TORCH["PyTorch on the GPU (CUDA): detector, reader, eraser"]
+    LLS["llama-server (separate process, Vulkan): translator"]
+  end
+
+  SW <-->|"HTTP + bearer token"| H
+  P --> TORCH
+  P -->|"HTTP on 127.0.0.1, random port, own API key"| LLS
+```
+
+Only the service worker talks to the engine, and the token never leaves it. The engine has one worker because there
+is one GPU. llama-server is a child process supervised by `runtime/llama_server.py` and restarted if it dies.
+
+### One page from start to finish
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant CS as Content script
+  participant SW as Service worker
+  participant H as HTTP handler
+  participant CA as Cache
+  participant Q as Queue
+  participant P as Pipeline
+  participant OV as Overlay
+
+  U->>CS: opens the page and turns translation on
+  CS->>CS: sources.js finds images near the viewport
+  CS->>SW: job Port (priority 0 = visible)
+  SW->>SW: checks origin, permissions and non-private address
+  SW->>SW: downloads the image (declarativeNetRequest Referer rule)
+  SW->>H: POST /v1/translate?session&page&priority&id
+  H->>H: checks Host, Origin and token
+  H->>CA: looks up sha256(version, glossary, bytes)
+  alt cache hit
+    CA-->>H: WebP and texts
+    H-->>SW: 200 WebP, X-Cache: hit
+  else cache miss
+    H->>Q: submit(id, key, priority, data)
+    Note over Q: priority 0 (visible) runs before 1 (prefetch)
+    Q->>P: process(image, context, cancelled)
+    P-->>Q: image and blocks
+    Q->>CA: stores WebP and texts
+    H-->>SW: 200 WebP, X-Cache: miss, X-Timings
+  end
+  SW-->>CS: base64 chunks over the Port
+  CS->>OV: translated image in a closed shadow root
+  OV-->>U: sees the translated page
+  loop next pages (priority 1)
+    CS->>SW: job Port (priority 1)
+  end
+  opt the user moves on or turns translation off
+    CS->>SW: closes the Port
+    SW->>H: POST /v1/cancel?id=ID
+  end
+```
+
+### The pipeline, stage by stage
+
+```mermaid
+flowchart TD
+  IN["RGB image"] --> D["1. detect: RF-DETR (PyTorch, fp16)"]
+  D -->|"no blocks: image unchanged"| OUT
+  D --> R["2. read: Hayai OCR (PyTorch, fp16)"]
+  R -->|"nothing readable: image unchanged"| OUT
+  R --> M["text mask of the readable blocks"]
+  M --> T["3a. translate: llama-server (main thread)"]
+  M --> E["3b. erase: LaMa Manga (eraser thread, bf16)"]
+  T --> J["wait for both"]
+  E --> J
+  J --> RS["4. restore: untranslated blocks get their original pixels back"]
+  RS --> TS["5. typeset: Pillow letters the translation (no AI)"]
+  TS --> OUT["translated image and blocks"]
+```
+
+### How configuration becomes a pipeline
+
+```mermaid
+flowchart TD
+  CLI["cli.py: serve"] --> LC["config.load_config(): default_config.toml + the user's config.toml"]
+  LC --> BP["factory.build_pipeline(config)"]
+  MAN["models.toml (load_manifest)"] --> BP
+  BP -->|"for each stage"| REG["registry.build(stage, adapter, model, options)"]
+  REG --> RES["resolve(): built-in name or 'package.module:Factory'"]
+  RES --> CRE["adapter.create(BuildContext)"]
+  CRE --> CHK["protocol check (isinstance)"]
+  CHK --> PIPE["Pipeline(detector, reader, translator, eraser, typesetter)"]
+  PIPE -->|"loader thread"| LOAD["Pipeline.load(): VRAM cap, load each stage, version hash, warm-up"]
+```
 
 ## Engine
 
