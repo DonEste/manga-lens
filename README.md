@@ -185,7 +185,7 @@ node --test "extension/e2e/**/*.test.mjs"
 ```
 
 The tests need no GPU, models or network. The last command drives a real Chrome with a temporary profile. CI runs all of
-them on every push, then builds the engine wheel and the extension archive. Pushing a tag such as `v0.1.0` publishes both
+them on every push, then builds the engine wheel and the extension archive. Pushing a tag such as `v1.0.0` publishes both
 as a GitHub release.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [engine/README.md](engine/README.md) and

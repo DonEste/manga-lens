@@ -4,7 +4,7 @@ import { load } from './helpers.mjs';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz0123456789_-ABCD';
 const reply = (over = {}) => ({
-  ok: true, running: true, status: 'ready', port: 8777, profile: 'quality', token: TOKEN, version: '0.1.0',
+  ok: true, running: true, status: 'ready', port: 8777, profile: 'quality', token: TOKEN, version: '1.0.0',
   profiles: [{ name: 'fast', model: 'index-translate-2b', installed: true }, { name: 'quality', model: 'gemma-4-e4b', installed: false }],
   ...over,
 });
