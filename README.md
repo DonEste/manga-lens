@@ -165,7 +165,11 @@ The full design, the HTTP API and the order in which components call each other 
 ## Privacy and security
 
 - The engine listens only on `127.0.0.1` and needs a random token. Websites cannot call it.
-- It never downloads addresses it is given: it only receives image bytes from the extension.
+- It never downloads addresses it is given: it only receives images from the extension, re-encoded as PNG by Chrome.
+- The extension checks that the program on the engine's port knows the token before it sends anything to it.
+- Your cookies go only to image servers of the page's own site, unless you allow another domain for that site.
+- The installer makes its folders private to your account when they are outside your user profile.
+- Version 1.0.0 was checked by two adversarial reviews; see the [review report](docs/reviews/1.0.0.md).
 - Translated pages are cached on your disk in `~/.manga-lens/cache`. Delete that folder to clear them.
 - To report a security problem, see [SECURITY.md](SECURITY.md).
 

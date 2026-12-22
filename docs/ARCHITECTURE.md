@@ -287,7 +287,29 @@ translating and shows the result over the whole stack (see `extension/README.md`
   privileges. Only use configuration files you wrote or read. The HTTP API never reads configuration or loads code.
 - The access token lives in `~/.manga-lens/token` (and in the extension's `local.json`). On Windows it is protected by
   the ACL the user profile already has (other users cannot read it); the server does not change permissions.
-  On POSIX the file is created `0600`.
+  On POSIX the data folder is made `0700` and the token and `local.json` are created `0600`.
+- Folders outside the user profile (a clone on `D:\`, a models folder elsewhere) inherit rights that let every local
+  account change files on most Windows drives. `scripts/install.ps1` makes the clone, the data folder and the models
+  folder private to the current user, SYSTEM and Administrators (`-KeepPermissions` skips it). An installation made
+  before 1.0.0 keeps its permissions; on a shared PC, run the installer again or restrict them by hand.
+- **Images.** The service worker decodes every page image with Chrome's own decoder (`createImageBitmap`, which runs
+  in Chrome's sandbox) and re-encodes it as PNG (`background/reencode.js`). The engine accepts PNG only: it checks the
+  signature before parsing and tells Pillow to try no other decoder. Bytes chosen by a website never reach the JPEG,
+  WebP or AVIF decoders of the engine.
+- **Cookies.** The extension downloads an image with the user's cookies only when the image is on the same site
+  (registrable domain) as the page, and never follows a redirect while sending them (it retries without cookies). A
+  per-site option in the popup allows cookies to that site's image servers on other domains. Without this rule a
+  page could make the extension send logged-in requests to any site it has permission for.
+- **Engine identity.** Before it sends the token or an image, the service worker asks `GET /v1/health?nonce=N` and
+  checks the HMAC-SHA256 the engine answers (`manga-lens-proof:N:port`, keyed with the token). A program that took
+  port 8777 while manga-lens was closed gets neither the token nor any page. The check runs once per engine and again
+  after the engine was unreachable.
+- **Closed layers.** Translations are drawn inside closed shadow roots that page scripts cannot open. They carry no CSS
+  animations or transitions, because `document.getAnimations()` would hand the page an element inside the root.
+- **Image addresses.** On a public page the extension downloads only from ports 80 and 443, except from the page's own
+  origin. A public name can still resolve to a private address (DNS rebinding); Chrome's own Private Network Access
+  checks do not apply to extension requests, so this residual risk is accepted, and the loopback engine port is
+  always refused.
 - The HTTP server is bounded: at most 48 concurrent connections (more get an immediate 503), 32 queued pages, 256 MB of
   queued uploads in memory, 10 s to send the request headers and 120 s for a body. Only callers that sent the token
   have an oversized body drained.
@@ -296,7 +318,10 @@ translating and shows the result over the whole stack (see `extension/README.md`
 
 - The native messaging host (below) can only be started by the extension whose id is in its manifest; Chrome checks
   that. It hands the extension the token, starts `manga-lens serve` with a fixed command line, and stops only the
-  process recorded in `engine.json`, and only if that process id still belongs to a Python program.
+  process recorded in `engine.json`, and only if that process id still belongs to a Python program and was started by
+  the host (`owner: "host"`); an engine started from a terminal is left alone.
+
+See also the [1.0.0 review report](reviews/1.0.0.md) for the findings behind these rules.
 
 ## Native messaging host (starting the engine from the extension)
 
@@ -323,7 +348,13 @@ sequenceDiagram
 ```
 
 Chrome runs the host for each message; it imports neither torch nor the pipeline, so it answers in a fraction of a
-second. Commands: `status`, `start`, `stop`, `restart`. Profiles (`profiles.py`) replace the `[translator]` table of
+second. Two popups or a popup and the service worker may send commands at once, so `start` and `stop` run under a
+lock file (`host.lock`, treated as stale after 150 s). `start` records `{pid, port, profile, owner, starting}` in
+`engine.json` straight away, so `status` reports `starting` for up to 120 s instead of "stopped" while the models
+load. When loading fails, `manga-lens serve` writes `engine-error.json` with a short message; `status` reports it until
+the next start, and the popup shows it. On exit the engine removes the `local.json` it wrote, so a later engine is not
+shadowed by a stale token. When the engine cannot be reached, the service worker asks the host for the current token
+and port once before giving up. Commands: `status`, `start`, `stop`, `restart`. Profiles (`profiles.py`) replace the `[translator]` table of
 the configuration: `fast` is Index-Translate 2B, `quality` is Gemma 4 E4B with its word table kept in RAM.
 
 ## HTTP API (127.0.0.1:8777)
@@ -333,9 +364,9 @@ without an `Origin`, are accepted, and `Host` must be `127.0.0.1` or `localhost`
 
 | Route | Purpose |
 |---|---|
-| `GET /v1/health` | `{"status": "loading" \| "ready" \| "error", "version": …, "profile": …}` (nothing else) |
+| `GET /v1/health` | `{"status": "loading" \| "ready" \| "error", "version": …, "profile": …}` (nothing else). With `?nonce=` (32–128 hex digits) also `proof`: HMAC-SHA256 of `manga-lens-proof:<nonce>:<port>` keyed with the token |
 | `POST /v1/shutdown` | Asks `manga-lens serve` to stop (202); used by the native host |
-| `POST /v1/translate?session=S&page=N&priority=P&id=ID` | Body: JPEG, PNG, WebP or AVIF. Returns the translated image. `priority`: 0 visible, 1 prefetch |
+| `POST /v1/translate?session=S&page=N&priority=P&id=ID` | Body: PNG only (the extension re-encodes every image in Chrome). Returns the translated image. `priority`: 0 visible, 1 prefetch |
 | `POST /v1/cancel?id=ID` | Cancels a queued or running job |
 | `GET /v1/texts?key=K` | `[{box, source, target}]`; `K` comes from the `X-Cache-Key` response header |
 | `GET /v1/glossary`, `PUT /v1/glossary` | `{"terms": {"source": "target"}}`; at most 500 terms, 40-character terms, 60-character renderings. Stored in `~/.manga-lens/glossary.json` |
@@ -358,5 +389,6 @@ Error codes: `bad_request`, `unauthorized`, `host_not_allowed`, `origin_not_allo
 | `models/` | Downloaded models (an existing Koharu store is also searched; `MANGA_LENS_MODELS` takes precedence) |
 | `runtime/` | llama.cpp downloaded by `setup` |
 | `logs/` | `llama-server.log`, and `engine.log` and `host.log` when the extension starts the engine |
+| `engine.json`, `engine-error.json`, `host.lock` | The engine the host started, its last load error, and the host's lock |
 | `engine.json` | `{pid, port, profile}` of the running engine; removed when it stops |
 | `native/` | Native messaging launcher and host manifest |
