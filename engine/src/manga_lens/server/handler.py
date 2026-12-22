@@ -115,6 +115,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._glossary_get(params)
             if route == "/v1/glossary" and method == "PUT":
                 return self._glossary_put(params)
+            if route == "/v1/shutdown" and method == "POST":
+                return self._shutdown(params)
             raise HttpError(404, "not_found", "Unknown route")
         except HttpError as e:
             self._error(e)
@@ -218,7 +220,13 @@ class Handler(BaseHTTPRequestHandler):
     def _health(self) -> None:
         app = self.app
         # Public route: no error text, paths or anything else about this machine.
-        self._json(200, {"status": app.status, "version": getattr(app.engine, "version", None)})
+        self._json(200, {"status": app.status, "version": getattr(app.engine, "version", None), "profile": app.profile})
+
+    def _shutdown(self, params) -> None:
+        """Asks `manga-lens serve` to stop (the native host uses it to stop or restart the engine)."""
+        self._only(params, ())
+        self.app.stop_requested.set()
+        self._send(202, "text/plain", b"")
 
     def _int_param(self, params, name, minimum, maximum, default):
         v = params.get(name)

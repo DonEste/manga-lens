@@ -3,13 +3,15 @@ from __future__ import annotations
 
 import argparse
 import errno
+import json
 import logging
+import os
 import signal
 import sys
 import threading
 from pathlib import Path
 
-from . import __version__, paths
+from . import __version__, paths, profiles
 from .config import Config, load_config
 from .errors import MangaLensError
 from .models import ModelStore, load_manifest
@@ -33,6 +35,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--cache-dir", default=None, help="page cache folder (default: ~/.manga-lens/cache)")
     s.add_argument("--cache-limit-mb", type=int, default=2048)
     s.add_argument("--max-pending", type=int, default=32)
+    s.add_argument("--profile", choices=profiles.names(), default=None,
+                   help="translator preset (replaces [translator] of the config): fast or quality")
     s.add_argument("--extension-dir", default=None,
                    help="write local.json ({port, token}) here so the unpacked extension finds the server")
     s.add_argument("--fake-engine", action="store_true", help="test engine: draws a frame instead of translating")
@@ -43,6 +47,14 @@ def build_parser() -> argparse.ArgumentParser:
     u.add_argument("--yes", "-y", action="store_true", help="do not ask for confirmation")
     u.add_argument("--all", action="store_true", help="every model in the manifest, not only the configured ones")
     u.add_argument("--no-runtime", action="store_true", help="skip llama.cpp")
+    u.add_argument("--profile", action="append", choices=profiles.names(), default=None,
+                   help="also download the translator of this profile (repeatable)")
+
+    h = sub.add_parser("install-host", help="let the browser extension start and stop the engine (native messaging)")
+    group = h.add_mutually_exclusive_group(required=True)
+    group.add_argument("--extension-id", help="id of the extension allowed to use the host")
+    group.add_argument("--manifest", help="the extension's manifest.json (the id is computed from its key)")
+    group.add_argument("--uninstall", action="store_true", help="remove the registration")
 
     d = sub.add_parser("doctor", help="check the GPU, models, llama-server and fonts")
     _add_config(d)
@@ -50,10 +62,26 @@ def build_parser() -> argparse.ArgumentParser:
     return ap
 
 
-def _load_config(path: str | None) -> Config:
+def _load_config(path: str | None, profile: str | None = None) -> Config:
     if path is None and paths.config_path().is_file():
         path = str(paths.config_path())
-    return load_config(path)
+    return load_config(path, profile)
+
+
+def write_engine_state(path: Path, port: int, profile: str | None) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"pid": os.getpid(), "port": port, "profile": profile}), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def remove_engine_state(path: Path) -> None:
+    """Removes the state file if it is still ours (a newer engine may have replaced it)."""
+    try:
+        if json.loads(path.read_text(encoding="utf-8")).get("pid") == os.getpid():
+            path.unlink()
+    except (OSError, ValueError, AttributeError):
+        pass
 
 
 # ---------------------------------------------------------------- serve
@@ -69,14 +97,14 @@ def cmd_serve(a: argparse.Namespace) -> int:
     else:
         from .factory import build_pipeline
         paths.force_offline()
-        pipeline = build_pipeline(_load_config(a.config), load_manifest(), ModelStore())   # config errors stop us here
+        pipeline = build_pipeline(_load_config(a.config, a.profile), load_manifest(), ModelStore())   # config errors stop us here
 
         def factory():
             return pipeline.load()
 
     try:
         srv = create_server(factory, token, cache_dir=a.cache_dir, cache_limit=a.cache_limit_mb * 1024 * 1024,
-                            port=a.port, max_pending=a.max_pending)
+                            port=a.port, max_pending=a.max_pending, profile=a.profile)
     except OSError as e:
         if e.errno not in (errno.EADDRINUSE, errno.EACCES):
             raise
@@ -85,6 +113,8 @@ def cmd_serve(a: argparse.Namespace) -> int:
     if a.extension_dir:
         write_local_json(Path(a.extension_dir), srv.port, token)
     srv.start()
+    state = paths.engine_state_path()
+    write_engine_state(state, srv.port, a.profile)
     print(f"Listening on http://127.0.0.1:{srv.port} (token file: {token_file}). Ctrl+C to stop.", flush=True)
 
     stop = threading.Event()
@@ -96,10 +126,11 @@ def cmd_serve(a: argparse.Namespace) -> int:
             except (ValueError, OSError):
                 pass
     try:
-        while not stop.wait(0.5) and srv.status != "error":      # a failed engine must not keep the port
-            pass
+        while not stop.wait(0.5) and srv.status != "error" and not srv.stop_requested.is_set():
+            pass                                                  # a failed engine must not keep the port
     finally:
         failed = srv.status == "error"
+        remove_engine_state(state)
         srv.stop()
         print("Server stopped.", flush=True)
     return 1 if failed else 0
@@ -115,7 +146,9 @@ def cmd_setup(a: argparse.Namespace) -> int:
     from .factory import build_pipeline
     config = _load_config(a.config)
     manifest, store = load_manifest(), ModelStore()
-    keys = sorted(manifest.models) if a.all else sorted({c.model for c in config.stages().values() if c.model})
+    wanted_models = {c.model for c in config.stages().values() if c.model}
+    wanted_models |= {profiles.model_of(p) for p in a.profile or ()}
+    keys = sorted(manifest.models) if a.all else sorted(wanted_models)
     plan = installer.plan_models(manifest, store, keys)
     runtime = None
     if not a.no_runtime:
@@ -165,6 +198,22 @@ def cmd_setup(a: argparse.Namespace) -> int:
     return 0
 
 
+# ---------------------------------------------------------------- install-host
+def cmd_install_host(a: argparse.Namespace) -> int:
+    from . import host_install
+    if a.uninstall:
+        host_install.uninstall()
+        print("Native messaging host removed.")
+        return 0
+    try:
+        ext_id = a.extension_id or host_install.extension_id_from_manifest(Path(a.manifest))
+        browsers = host_install.install(ext_id)
+    except (OSError, ValueError) as e:
+        raise MangaLensError(str(e)) from e
+    print(f"Native messaging host registered for {', '.join(browsers) or 'no browser'} (extension {ext_id}).")
+    return 0
+
+
 # ---------------------------------------------------------------- doctor
 def cmd_doctor(a: argparse.Namespace) -> int:
     from . import doctor
@@ -178,7 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
     try:
-        return {"serve": cmd_serve, "setup": cmd_setup, "doctor": cmd_doctor}[args.command](args)
+        commands = {"serve": cmd_serve, "setup": cmd_setup, "doctor": cmd_doctor, "install-host": cmd_install_host}
+        return commands[args.command](args)
     except MangaLensError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

@@ -262,8 +262,40 @@ Rules of the content scripts:
 - The HTTP server is bounded: at most 48 concurrent connections (more get an immediate 503), 32 queued pages, 256 MB of
   queued uploads in memory, 10 s to send the request headers and 120 s for a body. Only callers that sent the token
   have an oversized body drained.
-- `GET /v1/health` is public and says only `status` and `version`. Error responses carry fixed messages; details and
+- `GET /v1/health` is public and says only `status`, `version` and `profile`. Error responses carry fixed messages; details and
   tracebacks go to the console of `manga-lens serve` (never texts or the token).
+
+- The native messaging host (below) can only be started by the extension whose id is in its manifest; Chrome checks
+  that. It hands the extension the token, starts `manga-lens serve` with a fixed command line, and stops only the
+  process recorded in `engine.json`, and only if that process id still belongs to a Python program.
+
+## Native messaging host (starting the engine from the extension)
+
+`manga-lens install-host` (run by `scripts/install.ps1`) writes a launcher and a host manifest into
+`~/.manga-lens/native/` and registers them for Chrome and Edge under `HKCU\Software\…\NativeMessagingHosts`
+(on Linux and macOS, a JSON file in the browser's profile). The extension id is fixed by the `key` in
+`extension/src/manifest.json`, so it does not depend on the folder the extension is loaded from.
+
+```mermaid
+sequenceDiagram
+    participant P as Popup
+    participant W as Service worker
+    participant H as Host (manga_lens.host)
+    participant E as manga-lens serve
+    P->>W: engineStart {profile}
+    W->>H: sendNativeMessage {cmd: start, profile}
+    H->>E: spawn, detached: serve --profile quality
+    E-->>H: engine.json {pid, port, profile}, /v1/health
+    H-->>W: {running, status, port, profile, token, profiles}
+    W->>E: /v1/health until ready, then /v1/translate with the token
+    P->>W: engineStop
+    W->>H: {cmd: stop}
+    H->>E: POST /v1/shutdown (token), kill the process tree if it does not stop
+```
+
+Chrome runs the host for each message; it imports neither torch nor the pipeline, so it answers in a fraction of a
+second. Commands: `status`, `start`, `stop`, `restart`. Profiles (`profiles.py`) replace the `[translator]` table of
+the configuration: `fast` is Index-Translate 2B, `quality` is Gemma 4 E4B with its word table kept in RAM.
 
 ## HTTP API (127.0.0.1:8777)
 
@@ -272,7 +304,8 @@ without an `Origin`, are accepted, and `Host` must be `127.0.0.1` or `localhost`
 
 | Route | Purpose |
 |---|---|
-| `GET /v1/health` | `{"status": "loading" \| "ready" \| "error", "version": …}` (nothing else) |
+| `GET /v1/health` | `{"status": "loading" \| "ready" \| "error", "version": …, "profile": …}` (nothing else) |
+| `POST /v1/shutdown` | Asks `manga-lens serve` to stop (202); used by the native host |
 | `POST /v1/translate?session=S&page=N&priority=P&id=ID` | Body: JPEG, PNG, WebP or AVIF. Returns the translated image. `priority`: 0 visible, 1 prefetch |
 | `POST /v1/cancel?id=ID` | Cancels a queued or running job |
 | `GET /v1/texts?key=K` | `[{box, source, target}]`; `K` comes from the `X-Cache-Key` response header |
@@ -295,4 +328,6 @@ Error codes: `bad_request`, `unauthorized`, `host_not_allowed`, `origin_not_allo
 | `config.toml` | Optional configuration; defaults are in `default_config.toml` |
 | `models/` | Downloaded models (an existing Koharu store is also searched; `MANGA_LENS_MODELS` takes precedence) |
 | `runtime/` | llama.cpp downloaded by `setup` |
-| `logs/` | `llama-server.log` |
+| `logs/` | `llama-server.log`, and `engine.log` and `host.log` when the extension starts the engine |
+| `engine.json` | `{pid, port, profile}` of the running engine; removed when it stops |
+| `native/` | Native messaging launcher and host manifest |

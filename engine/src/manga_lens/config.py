@@ -94,8 +94,9 @@ def parse_config(data: dict) -> Config:
     return Config(language, settings, **stages)
 
 
-def load_config(path: Path | str | None = None) -> Config:
-    """Defaults, overlaid with the user's file when given (a missing explicit file is an error)."""
+def load_config(path: Path | str | None = None, profile: str | None = None) -> Config:
+    """Defaults, overlaid with the user's file when given (a missing explicit file is an error), then with the
+    translator of `profile` (profiles.py) when given."""
     data = tomllib.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
     if path is not None:
         p = Path(path)
@@ -106,4 +107,7 @@ def load_config(path: Path | str | None = None) -> Config:
         except tomllib.TOMLDecodeError as e:
             raise ConfigError(f"invalid TOML in {p}: {e}") from None
         data = _merge(data, user)
+    if profile is not None:
+        from .profiles import translator_table
+        data = _merge(data, {"translator": translator_table(profile)})
     return parse_config(data)

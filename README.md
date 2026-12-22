@@ -33,20 +33,22 @@ On that laptop a page takes 2 to 3 seconds on average. Pages with many bubbles t
 
 ## Install
 
+You need Windows, an NVIDIA GPU with 6 GB or more, Chrome or Edge, Git, and Python 3.11 or newer
+(or [uv](https://docs.astral.sh/uv/)). Then:
+
 ```powershell
 git clone https://github.com/DonEste/manga-lens.git
-cd manga-lens\engine
-python -m venv .venv
-.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
-.venv\Scripts\python -m pip install -e ".[models]"
-.venv\Scripts\manga-lens setup     # downloads the models; asks first
-.venv\Scripts\manga-lens doctor    # checks that everything is in place
+cd manga-lens
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-Start the engine from the repository folder. The first start takes about 40 seconds:
+The installer asks where to keep the models and which translators to download (fast, quality or both), shows
+what it will download and asks before doing it. It creates the Python environment, downloads the models
+(verified with SHA-256) and registers the small bridge that lets the extension start the engine. It needs no
+administrator rights and can be run again to repair or update. For an unattended install:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -ModelsDir D:\models -Translators both -Yes
 ```
 
 Then load the extension, once:
@@ -54,11 +56,32 @@ Then load the extension, once:
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Choose **Load unpacked** and select the `extension\src` folder.
 
-The start script pairs the extension with the engine, so there is nothing to copy.
+<details>
+<summary>Manual installation, or starting the engine from a terminal</summary>
+
+```powershell
+cd manga-lens\engine
+python -m venv .venv
+.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu130
+.venv\Scripts\python -m pip install -e ".[models]"
+.venv\Scripts\manga-lens setup --profile fast --profile quality   # downloads the models; asks first
+.venv\Scripts\manga-lens install-host --manifest ..\extension\src\manifest.json
+.venv\Scripts\manga-lens doctor                                    # checks that everything is in place
+```
+
+Without the bridge, start the engine from the repository folder and keep the window open
+(`-Profile quality` for the better translator):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start.ps1
+```
+
+</details>
 
 ## Use
 
-1. Open a manga page and click the manga-lens icon.
+1. Open a manga page and click the manga-lens icon. If the engine is off, choose the translator and press
+   **Start engine**; the first start takes about 40 seconds.
 2. Choose **Turn translation on**. Chrome asks for permission for that site and its image server.
 3. Read. Pages are replaced as they are ready, and the next ones are prepared in advance.
 
@@ -71,23 +94,25 @@ Glossary, number of pages prepared in advance and per-site settings are in the e
 
 ### Choosing the translation model
 
-The default is fast. For better translations, put one of these in `~/.manga-lens/config.toml` and run
-`manga-lens setup` to download the model. Times are for a whole page on an RTX 3060 Laptop (6 GB), with the
-other models running alongside; quality is chrF against human Spanish references on 197 bubbles.
+The extension's popup offers two translators; changing it restarts the engine. Times are for a whole page on an
+RTX 3060 Laptop (6 GB), with the other models running alongside; quality is chrF against human Spanish
+references on 197 bubbles ([how they were chosen](docs/research/MODEL_COMPARISON.md)).
 
-| Model | Quality | Seconds per page | Video memory |
-|---|---|---|---|
-| Index-Translate 2B (default) | 45.5 | 2.5 | about 4.0 GB in all |
-| Gemma 4 E2B | 48.9 | 4.7 | about 4.4 GB in all |
-| Gemma 4 E4B | 53.5 | 6.5 | about 5.7 GB in all: close other GPU programs |
+| Translator | Model | Quality | Seconds per page | Video memory |
+|---|---|---|---|---|
+| Fast | Index-Translate 2B | 45.5 | 2.5 | about 4.0 GB in all |
+| Quality | Gemma 4 E4B | 53.5 | 6.5 | about 5.7 GB in all: close other GPU programs |
+
+The profiles are defined in `engine/src/manga_lens/profiles.py`. From a terminal, `manga-lens serve --profile
+quality` does the same. Without a profile the engine uses the `[translator]` table of `~/.manga-lens/config.toml`,
+for example Gemma 4 E2B (48.9, 4.7 s per page):
 
 ```toml
 [translator]
-model = "gemma-4-e4b"          # or "gemma-4-e2b"
+adapter = "llama-json"
+model = "gemma-4-e2b"
 prompt = "manga"               # instructions for general chat models, with Spanish-specific rules
 gpu_layers = 99
-extra_args = ["-ot", "token_embd=CPU"]   # keeps the large word table in RAM so the rest fits on the GPU
-page_timeout = 120.0
 ```
 
 If the GPU runs out of memory, Windows moves part of the model to system RAM without an error and pages take

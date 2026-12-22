@@ -201,7 +201,7 @@ class TestSecurity(Base):
     def test_health_needs_no_token(self):
         r = self.request("GET", "/v1/health", token=False)
         self.assertEqual(r.status, 200)
-        self.assertEqual(r.json(), {"status": "ready", "version": "t1"})
+        self.assertEqual(r.json(), {"status": "ready", "version": "t1", "profile": None})
 
     def test_a_missing_wrong_or_malformed_token_is_rejected(self):
         img = make_image(20)
@@ -445,7 +445,7 @@ class TestEngineState(Base):
         self.assertFalse(srv.wait_ready(T))
         r = self.request("GET", "/v1/health", token=False, port=srv.port)
         self.assertEqual(r.json()["status"], "error")
-        self.assertEqual(set(r.json()), {"status", "version"})       # nothing about the failure is public
+        self.assertEqual(set(r.json()), {"status", "version", "profile"})       # nothing about the failure is public
         self.assertNotIn(b"no GPU", r.body)
         r = self.translate(w=20, srv_port=srv.port)
         self.assertEqual(r.status, 503)

@@ -29,7 +29,8 @@ class Server:
     def __init__(self, engine_factory: Callable[[], Engine], token: str, cache_dir=None,
                  cache_limit: int = 2 * 1024**3, port: int = 0, max_pending: int = 32, max_sessions: int = 16,
                  max_pages: int = 50, glossary_path=None, max_connections: int = 48,
-                 max_queued_bytes: int = 256 * 1024**2, loader_wait: float = 60.0):
+                 max_queued_bytes: int = 256 * 1024**2, loader_wait: float = 60.0,
+                 profile: str | None = None):
         if not isinstance(token, str) or len(token) < 8:
             raise ValueError("the token must have at least 8 characters")
         self._token = token.encode("utf-8")
@@ -53,6 +54,8 @@ class Server:
         self.httpd.app = self
         self.port = self.httpd.server_address[1]
         self._threads: list[threading.Thread] = []
+        self.profile = profile                     # translator preset shown in /v1/health (profiles.py)
+        self.stop_requested = threading.Event()    # set by POST /v1/shutdown
 
     @property
     def status(self) -> str:

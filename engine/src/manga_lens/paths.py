@@ -33,6 +33,11 @@ def logs_dir() -> Path:
     return data_dir() / "logs"
 
 
+def engine_state_path() -> Path:
+    """{pid, port, profile} of the running `manga-lens serve`; written at start, removed at exit."""
+    return data_dir() / "engine.json"
+
+
 def force_offline() -> None:
     """Models are read from disk only. Must run before transformers / huggingface_hub are imported."""
     os.environ["HF_HUB_OFFLINE"] = "1"
