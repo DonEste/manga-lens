@@ -23,3 +23,6 @@ extension/src/local.json
 .claude/
 .DS_Store
 Thumbs.db
+
+# benchmark data (downloaded by bench/fetch_pages.py) and results
+bench/data/
