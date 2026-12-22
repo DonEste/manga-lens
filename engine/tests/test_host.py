@@ -363,3 +363,95 @@ class TestHostInstall(TempHome):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestCommands(TempHome):
+    """handle(): every command the popup can send, and the replies for bad ones."""
+
+    def setUp(self):
+        super().setUp()
+        self.m = FakeMachine()
+        self.ctl = host.EngineControl(self.m.system())
+
+    def test_stop_and_restart_through_handle(self):
+        self.ctl.handle({"cmd": "start", "profile": "fast"})
+        restarted = self.ctl.handle({"cmd": "restart", "profile": "quality"})
+        self.assertEqual(restarted["profile"], "quality")
+        self.assertEqual(self.m.shutdowns, 1)
+        stopped = self.ctl.handle({"cmd": "stop"})
+        self.assertFalse(stopped["running"])
+
+    def test_restart_with_the_same_profile_still_restarts(self):
+        self.ctl.handle({"cmd": "start", "profile": "fast"})
+        self.ctl.handle({"cmd": "restart", "profile": "fast"})
+        self.assertEqual(len(self.m.spawned), 2)
+
+    def test_a_profile_that_is_not_text_is_refused(self):
+        for bad in (None, 3, ["fast"], {"name": "fast"}):
+            with self.assertRaises(host.HostError) as e:
+                self.ctl.handle({"cmd": "start", "profile": bad})
+            self.assertEqual(e.exception.code, "badProfile")
+
+    def test_an_empty_message_gets_no_reply(self):
+        out = io.BytesIO()
+        self.assertEqual(host.serve_one(io.BytesIO(b""), out, self.ctl), 0)
+        self.assertEqual(out.getvalue(), b"")
+
+
+class TestProcessHelpers(TempHome):
+    """The real process helpers, on this machine (no engine involved)."""
+
+    def test_this_process_is_alive_and_is_python(self):
+        self.assertTrue(host._pid_alive(os.getpid()))
+        self.assertTrue(host._process_name(os.getpid()).startswith("python"))
+
+    def test_impossible_pids(self):
+        self.assertFalse(host._pid_alive(0))
+        self.assertFalse(host._pid_alive(-5))
+        self.assertEqual(host._process_name(2**31 - 7), "")
+
+    def test_spawn_runs_detached_with_output_in_the_log_and_rotates_a_big_log(self):
+        import sys
+        import time
+        log_path = self.home / "logs" / "engine.log"
+        log_path.parent.mkdir(parents=True)
+        log_path.write_bytes(b"x" * (host.LOG_LIMIT + 1))
+        pid = host._spawn([sys.executable, "-I", "-c", "print('hello from the child')"], log_path)
+        self.assertGreater(pid, 0)
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and b"hello" not in log_path.read_bytes():
+            time.sleep(0.1)
+        self.assertIn(b"hello from the child", log_path.read_bytes())
+        self.assertTrue(log_path.with_suffix(".old.log").exists(), "the big log was kept as .old.log")
+        while time.monotonic() < deadline and host._pid_alive(pid):
+            time.sleep(0.1)
+        self.assertFalse(host._pid_alive(pid))
+
+    def test_http_reports_status_codes_and_unreachable_ports(self):
+        import http.server
+        import socket
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                ok = self.headers.get("Authorization") == "Bearer good-token"
+                body = b'{"ok": true}' if ok else b""
+                self.send_response(202 if ok else 401)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        port = srv.server_address[1]
+        self.assertEqual(host._http("POST", port, "/v1/shutdown", "good-token"), (202, {"ok": True}))
+        self.assertEqual(host._http("POST", port, "/v1/shutdown", "bad"), (401, {}))
+        with socket.socket() as s:                         # a port nobody listens on
+            s.bind(("127.0.0.1", 0))
+            free = s.getsockname()[1]
+        self.assertEqual(host._http("GET", free, "/v1/health", timeout=1), (0, {}))

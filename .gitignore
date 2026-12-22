@@ -26,3 +26,5 @@ Thumbs.db
 
 # benchmark data (downloaded by bench/fetch_pages.py) and results
 bench/data/
+.coverage
+htmlcov/

@@ -26,6 +26,7 @@ models = [
 ]
 dev = [
     "pytest>=8",
+    "coverage>=7.6",
     "ruff>=0.6",
 ]
 
