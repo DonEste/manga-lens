@@ -90,7 +90,7 @@ jobs:
         run: |
           $tests = Get-ChildItem scripts -Filter *.Tests.ps1 -Recurse
           if (-not $tests) { Write-Host 'no Pester tests yet'; exit 0 }
-          Install-Module Pester -Scope CurrentUser -Force -MinimumVersion 5.6 -SkipPublisherCheck
+          Install-Module Pester -Scope CurrentUser -Force -RequiredVersion 5.7.1 -SkipPublisherCheck
           $result = Invoke-Pester -Path $tests.FullName -PassThru -Output Detailed
           if ($result.FailedCount -gt 0) { exit 1 }
 

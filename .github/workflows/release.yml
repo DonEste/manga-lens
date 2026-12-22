@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 runs CI and publishes the packages it built.
+# Pushing a tag such as v1.0.0 (equal to the version in manifest.json and manga_lens/__init__.py) runs CI and publishes the packages it built.
 on:
   push:
     tags: ["v*"]
@@ -9,7 +9,24 @@ permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag matches the extension and engine versions
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          ext=$(python3 -c "import json; print(json.load(open('extension/src/manifest.json'))['version'])")
+          eng=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' engine/src/manga_lens/__init__.py)
+          echo "tag $TAG, extension $ext, engine $eng"
+          test "$TAG" = "v$ext" && test "$ext" = "$eng"
+
   ci:
+    needs: version
     uses: ./.github/workflows/ci.yml
 
   publish:
