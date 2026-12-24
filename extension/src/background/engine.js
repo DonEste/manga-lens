@@ -164,9 +164,10 @@ async function call(path, init = {}, { retryToken = true } = {}) {
 }
 
 /** Sends the bytes to the engine and returns the translated image as a Blob. Throws AppError or AbortError. */
-export async function translate(blob, { session, page, priority = 0, id, signal }) {
+export async function translate(blob, { session, page, priority = 0, id, target, signal }) {
   const qs = new URLSearchParams({ priority: String(priority), id });
   if (session) qs.set('session', session);
+  if (target) qs.set('target', target);
   if (Number.isInteger(page) && page >= 0) qs.set('page', String(page));
   const r = await call(`/v1/translate?${qs}`, {
     method: 'POST', body: blob, signal, headers: { 'Content-Type': blob.type || 'application/octet-stream' },

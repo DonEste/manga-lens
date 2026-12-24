@@ -374,6 +374,12 @@
   "hostBusy": {
     "message": "El motor ya se está iniciando o deteniendo. Espera un momento."
   },
+  "targetLanguage": {
+    "message": "Idioma de salida"
+  },
+  "targetLanguageHelp": {
+    "message": "El idioma de la página se detecta solo. Las páginas que ya están en este idioma se dejan como están."
+  },
   "updateHint": {
     "message": "Los archivos de la extensión se actualizaron. Recárgala para usar la versión nueva."
   },

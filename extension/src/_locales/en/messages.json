@@ -374,6 +374,12 @@
   "hostBusy": {
     "message": "The engine is already being started or stopped. Wait a moment."
   },
+  "targetLanguage": {
+    "message": "Translate into"
+  },
+  "targetLanguageHelp": {
+    "message": "The language of the page is detected. Pages already in this language are left as they are."
+  },
   "updateHint": {
     "message": "The extension was updated on disk. Reload it to use the new version."
   },

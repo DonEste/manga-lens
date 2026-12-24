@@ -21,6 +21,7 @@
   if (!(kinds instanceof KindRegistry) || kinds.all.length === 0) throw new Error('manga-lens: no kind of page element is registered (content/kinds/*.js)');
 
   let running = false;
+  let showOriginal = false;
   let dead = false;
   let epoch = 0;          // bumped by deactivate: an older `hello` answer must not switch the page on again
   let healthTimer = 0;
@@ -89,7 +90,8 @@
     running = true;
     settings.update(msg?.settings);
     bus.watchOrphan(shutdown);
-    translator.start({ original: !!msg?.original });
+    showOriginal = !!msg?.original;
+    translator.start({ original: showOriginal });
     sources.start();
     document.addEventListener('visibilitychange', onVisible);
     addEventListener('pageshow', onPageShow);
@@ -109,6 +111,15 @@
     bus.unwatch();
   }
 
+  /** Another output language: every translation on the page is dropped and asked for again. */
+  function changeSettings(next) {
+    const before = settings.target;
+    settings.update(next);
+    if (!running || settings.target === before) return;
+    stop();
+    start({ original: showOriginal });
+  }
+
   function shutdown() {
     if (dead) return;
     stop();
@@ -119,11 +130,11 @@
   function onMessage(m, sender) {
     if (dead || sender.id !== chrome.runtime.id || m?.type !== 'command') return;
     switch (m.action) {
-      case 'activate': start(m); if (running) translator.setOriginal(!!m.original); break;
+      case 'activate': start(m); if (running) translator.setOriginal(showOriginal = !!m.original); break;
       case 'deactivate': epoch++; stop(); break;
-      case 'original': translator.setOriginal(!!m.value); break;
+      case 'original': showOriginal = !!m.value; translator.setOriginal(showOriginal); break;
       case 'retry': translator.retry(true); break;
-      case 'settings': settings.update(m.settings); break;
+      case 'settings': changeSettings(m.settings); break;
       case 'clearCache': translator.clearCache(); break;
       case 'capture': translator.captureVisible(); break;
       case 'batch': if (m.run) { if (running) batch.start().catch(() => {}); } else batch.stop(); break;

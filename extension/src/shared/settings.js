@@ -1,5 +1,7 @@
 // User settings (storage.local): global defaults plus per-site overrides. Sanitising is pure.
-export const DEFAULTS = Object.freeze({ prefetch: 2, minSize: 300 });
+export const DEFAULTS = Object.freeze({ prefetch: 2, minSize: 300, target: 'es' });
+/** Languages the engine can translate into (engine/src/manga_lens/languages); the page's own language is detected. */
+export const TARGETS = Object.freeze(['de', 'en', 'es', 'fr', 'it', 'pt']);
 export const LIMITS = Object.freeze({ prefetch: [0, 5], minSize: [150, 1000] });
 
 const clampInt = (v, [lo, hi], fallback) => {
@@ -12,6 +14,7 @@ export function sanitizeGlobal(raw) {
   return {
     prefetch: clampInt(raw?.prefetch, LIMITS.prefetch, DEFAULTS.prefetch),
     minSize: clampInt(raw?.minSize, LIMITS.minSize, DEFAULTS.minSize),
+    target: TARGETS.includes(raw?.target) ? raw.target : DEFAULTS.target,
   };
 }
 
@@ -32,7 +35,7 @@ export function clampedFields(raw, clean) {
 /** Effective settings for a page: site overrides on top of the global ones. */
 export function effective(global, site) {
   const g = sanitizeGlobal(global);
-  return { prefetch: site?.prefetch ?? g.prefetch, minSize: site?.minSize ?? g.minSize };
+  return { prefetch: site?.prefetch ?? g.prefetch, minSize: site?.minSize ?? g.minSize, target: g.target };
 }
 
 export const isOrigin = (s) => {
@@ -46,8 +49,9 @@ export async function loadAll() {
   return { global: sanitizeGlobal(settings), sites: clean };
 }
 
-export async function saveGlobal(raw) {
-  const settings = sanitizeGlobal(raw);
+/** Saves the settings given in `patch`; the others keep their value. */
+export async function saveGlobal(patch) {
+  const settings = sanitizeGlobal({ ...(await loadAll()).global, ...patch });
   await chrome.storage.local.set({ settings });
   return settings;
 }

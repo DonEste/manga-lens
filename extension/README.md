@@ -94,13 +94,23 @@ Entries only add to the defaults. The lists are short and explicit on purpose: n
 `popup.html?tab=<id>` targets a tab other than the active one. Ids: `#toggle`, `#original` (both carry `data-active` = true|false;
 their label says what they do, so they are not `aria-pressed` toggle buttons), `#engine-status` (`data-status` = off|loading|ready|error),
 `#counter`, `#grant`, `#retry`, `#capture`, `#batch` (Translate everything / Stop) and `#batch-status` (its progress line),
-`#engine-profile`, `#engine-start`, `#engine-stop`. Live regions (`role=status`) are only rewritten when their text changes.
+`#engine-profile`, `#engine-start`, `#engine-stop`, `#target` (output language), `#update-box` and `#update` (shown when the files on
+disk are newer than the loaded extension). Live regions (`role=status`) are only rewritten when their text changes.
+
+## Output language
+The setting `target` (`shared/settings.js`) is global. The service worker adds it to every request, so the page never
+handles it; `content/main.js` only notices that it changed, drops every translation on the page and starts again.
+
+## Messages after an update
+Chrome keeps the messages it read when it loaded the extension, while the popup already runs the new files. `shared/i18n-dom.js`
+therefore reads the locale file of the extension itself for keys Chrome does not know, and the popup offers a reload.
 
 ## Tests
 - `node --test "tests/unit/*.test.mjs"` – pure logic and the background modules with fakes: scheduler, jobs, prefetch planner, tall-strip
   planning, kinds registry, translator orchestration, page runner fallback rules, wiring errors, site tweaks, tiles, cache, ordering,
   URL/host rules, download timeouts, permission patterns, settings, glossary, referer gate, DNR rules, manifest/locales.
-- Browser tests live in `../e2e/` (real headless Chrome, mock engine); see its README.
+- Browser tests live in `e2e/` (real headless Chrome, mock engine); see its README. `popup.test.mjs` covers the popup with a
+  simulated native host, and runs in a Chrome of its own.
 
 ## Translate everything
 `content/batch.js` runs it; every decision it makes is a pure function in `content/batch-plan.js`.

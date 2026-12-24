@@ -94,13 +94,15 @@ test('host patterns', async () => {
 
 test('settings sanitising and per-site overrides', async () => {
   const s = await load('shared/settings.js');
-  assert.deepEqual(s.sanitizeGlobal({ prefetch: 99, minSize: 5 }), { prefetch: 5, minSize: 150 });
-  assert.deepEqual(s.sanitizeGlobal(null), { prefetch: 2, minSize: 300 });
-  assert.deepEqual(s.sanitizeGlobal({ prefetch: 'x' }), { prefetch: 2, minSize: 300 });
+  assert.deepEqual(s.sanitizeGlobal({ prefetch: 99, minSize: 5 }), { prefetch: 5, minSize: 150, target: 'es' });
+  assert.deepEqual(s.sanitizeGlobal(null), { prefetch: 2, minSize: 300, target: 'es' });
+  assert.equal(s.sanitizeGlobal({ target: 'de' }).target, 'de');
+  for (const target of ['xx', '__proto__', 7, null]) assert.equal(s.sanitizeGlobal({ target }).target, 'es');
+  assert.deepEqual(s.sanitizeGlobal({ prefetch: 'x' }), { prefetch: 2, minSize: 300, target: 'es' });
   assert.deepEqual(s.sanitizeSite({ auto: 1, prefetch: -3 }), { auto: true, prefetch: 0 });
   assert.deepEqual(s.sanitizeSite({}), { auto: false });
-  assert.deepEqual(s.effective({ prefetch: 3, minSize: 300 }, { auto: true, minSize: 500 }), { prefetch: 3, minSize: 500 });
-  assert.deepEqual(s.effective({ prefetch: 3 }, undefined), { prefetch: 3, minSize: 300 });
+  assert.deepEqual(s.effective({ prefetch: 3, minSize: 300 }, { auto: true, minSize: 500 }), { prefetch: 3, minSize: 500, target: 'es' });
+  assert.deepEqual(s.effective({ prefetch: 3, target: 'fr' }, undefined), { prefetch: 3, minSize: 300, target: 'fr' });
   assert.deepEqual(s.clampedFields({ prefetch: '9', minSize: '' }, s.sanitizeGlobal({ prefetch: '9' })), ['prefetch']);
   assert.deepEqual(s.clampedFields({ prefetch: '3', minSize: 300 }, { prefetch: 3, minSize: 300 }), []);
   assert.deepEqual(s.clampedFields({ minSize: 100 }, s.sanitizeGlobal({ minSize: 100 })), ['minSize']);

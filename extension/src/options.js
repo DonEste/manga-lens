@@ -1,6 +1,7 @@
 // Options page. Every value goes through textContent / value (no HTML is ever built from data).
 import { MAX_SOURCE, MAX_TARGET, rowsFromResponse } from './shared/glossary.js';
-import { localizePage, msg, setText } from './shared/i18n-dom.js';
+import { loadMessages, localizePage, msg, setText } from './shared/i18n-dom.js';
+import { fillTargets } from './shared/language-select.js';
 import { patternLabel } from './shared/patterns.js';
 import { LIMITS, clampedFields, loadAll, removeSite, saveGlobal } from './shared/settings.js';
 
@@ -33,7 +34,10 @@ async function loadSettings() {
   const { global } = await loadAll();
   $('prefetch').value = global.prefetch;
   $('min-size').value = global.minSize;
+  fillTargets($('target'), global.target);
 }
+
+$('target').addEventListener('change', () => saveGlobal({ target: $('target').value }));
 
 const GLOBAL_FIELDS = [['prefetch', 'prefetch', 'optPrefetch'], ['minSize', 'min-size', 'optMinSize']];
 
@@ -137,6 +141,7 @@ $('clear-cache').addEventListener('click', async () => {
   $('cache-msg').textContent = msg('cacheCleared');
 });
 
+await loadMessages();
 localizePage();
 refreshEngine();
 setInterval(refreshEngine, 4000);

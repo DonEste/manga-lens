@@ -122,8 +122,10 @@ export function handleJob(port) {
     const release = await semaphore.acquire(priority * 1e9 + order, ctrl.signal);
     try {
       const page = Number.isInteger(head.page) && head.page >= 0 ? head.page : undefined;
+      const { target } = (await loadAll()).global;
+      if (closed) return;
       engineStarted = true;
-      const out = await translate(input, { session: activation.session, page, priority, id, signal: ctrl.signal });
+      const out = await translate(input, { session: activation.session, page, priority, id, target, signal: ctrl.signal });
       await sendBlob(out);
     } finally {
       release();

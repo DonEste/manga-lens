@@ -1,4 +1,4 @@
-// What the content script needs to know about the user's settings (prefetch, minimum size), plus the fixed limits of
+// What the content script needs to know about the user's settings (prefetch, minimum size, output language), plus the fixed limits of
 // the page pipeline. Settings are read-only for everyone except the entry point, which calls update().
 (function (root) {
   'use strict';
@@ -16,18 +16,21 @@
     #listeners = [];
 
     constructor(initial = { prefetch: 2, minSize: 300 }) {
-      this.#values = Object.freeze({ prefetch: initial.prefetch, minSize: initial.minSize });
+      this.#values = Object.freeze({ prefetch: initial.prefetch, minSize: initial.minSize, target: initial.target ?? '' });
     }
 
     get prefetch() { return this.#values.prefetch; }
 
     get minSize() { return this.#values.minSize; }
 
-    /** Applies the numeric fields of `patch` and tells the listeners (even if nothing changed: they are cheap). */
+    /** Output language. The service worker sends it to the engine; the page only needs to notice that it changed. */
+    get target() { return this.#values.target; }
+
+    /** Applies the valid fields of `patch` and tells the listeners (even if nothing changed: they are cheap). */
     update(patch) {
       if (!patch) return;
       const pick = (key) => (Number.isFinite(patch[key]) ? patch[key] : this.#values[key]);
-      this.#values = Object.freeze({ prefetch: pick('prefetch'), minSize: pick('minSize') });
+      this.#values = Object.freeze({ prefetch: pick('prefetch'), minSize: pick('minSize'), target: typeof patch.target === 'string' ? patch.target : this.#values.target });
       for (const fn of this.#listeners) fn(this);
     }
 

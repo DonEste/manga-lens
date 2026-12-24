@@ -1,9 +1,10 @@
 // Popup. Text is only ever set through textContent. Test hook: popup.html?tab=<id> acts on that tab instead of the active one.
 import { aggregate } from './shared/status.js';
 import { classifyPage, hostPattern, isSafePattern, neededPatterns, patternLabel } from './shared/patterns.js';
-import { LIMITS, clampedFields, effective, loadAll, saveSite } from './shared/settings.js';
+import { LIMITS, clampedFields, effective, loadAll, saveGlobal, saveSite } from './shared/settings.js';
 import { isLoopbackHost } from './shared/hosts.js';
 import { loadMessages, localizePage, msg, setText } from './shared/i18n-dom.js';
+import { fillTargets } from './shared/language-select.js';
 import { batchView, engineButtons, preferredProfile } from './shared/engine-ui.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const el = {
   auto: $('site-auto'), cookies: $('site-cookies'), prefetch: $('site-prefetch'), minSize: $('site-min'), siteMsg: $('site-msg'),
   batch: $('batch'), batchStatus: $('batch-status'),
   controls: $('engine-controls'), profile: $('engine-profile'), start: $('engine-start'), stop: $('engine-stop'),
-  updateBox: $('update-box'), update: $('update'),
+  target: $('target'), updateBox: $('update-box'), update: $('update'),
 };
 
 let tabId = null;
@@ -214,7 +215,8 @@ el.prefetch.addEventListener('change', () => touched.add('prefetch'));      // r
 el.minSize.addEventListener('change', () => touched.add('minSize'));
 for (const input of [el.auto, el.cookies, el.prefetch, el.minSize]) input.addEventListener('change', () => saveSiteForm().catch(() => {}));
 
-// ---------------------------------------------------------------- updated files
+// ---------------------------------------------------------------- output language, updated files
+el.target.addEventListener('change', () => { saveGlobal({ target: el.target.value }).catch(() => note(msg('activateFailed'))); });
 el.update.addEventListener('click', () => chrome.runtime.reload());
 
 // ---------------------------------------------------------------- actions
@@ -272,6 +274,7 @@ el.grant.addEventListener('click', () => {
 async function init() {
   el.updateBox.hidden = !(await loadMessages());
   localizePage();
+  fillTargets(el.target, (await loadAll()).global.target);
   const param = new URLSearchParams(location.search).get('tab');
   tabId = param ? Number(param) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
   refreshEngine();

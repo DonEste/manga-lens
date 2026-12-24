@@ -80,7 +80,7 @@ export class MockEngine {
   #translate(req, res, url, cors) {
     this.#body(req, (buf) => {
       const r = {
-        seq: ++this.seq, id: url.searchParams.get('id'), session: url.searchParams.get('session'), page: url.searchParams.get('page'),
+        seq: ++this.seq, id: url.searchParams.get('id'), session: url.searchParams.get('session'), page: url.searchParams.get('page'), target: url.searchParams.get('target'),
         priority: Number(url.searchParams.get('priority') ?? 0), hash: (() => { try { return pixelHash(buf); } catch { return 'not-png'; } })(),
         bytes: buf.length, state: 'queued', tQueued: Date.now(), tStart: 0, tEnd: 0, buf, res, cors, timer: null,
       };
