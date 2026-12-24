@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.1.0
+
+### Languages
+- **Choose the output language** in the popup or the options: English, French, German, Italian, Brazilian Portuguese or
+  Spanish. Changing it needs no restart.
+- **The language of the page is detected**, and text already in the output language is left as it is.
+- A second reader (PP-OCRv6, 88 MB) for accented letters: ñ, ç, ã, ü and ¿ are no longer lost. Run
+  `scripts\install.ps1` or `manga-lens setup` again to download it; without it the engine keeps working as before.
+- Text lettered in capitals is translated in sentence case. This alone raised the fast translator from 69.7 to 78.5 chrF
+  between the six languages: it no longer leaves words untranslated.
+- The instructions for the translator name the page's language instead of assuming Japanese.
+
+### Fixed
+- After updating the extension's files, the popup could show a raw message key such as "btnEngineRestart". It now reads
+  the text from the new files and offers to reload the extension.
+- The browser tests no longer reach the engine of a manga-lens installed on the same PC.
+
+### For adapter authors
+- `Typesetter.compose` receives the target language as a third argument, and `Context` has `target` and `source`.
+- `POST /v1/translate` accepts `target`; the cache key includes it, so pages cached by 1.0.0 are translated again.
+
 ## 1.0.0
 
 First stable release.
