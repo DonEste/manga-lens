@@ -373,5 +373,11 @@
   },
   "hostBusy": {
     "message": "El motor ya se está iniciando o deteniendo. Espera un momento."
+  },
+  "updateHint": {
+    "message": "Los archivos de la extensión se actualizaron. Recárgala para usar la versión nueva."
+  },
+  "btnReload": {
+    "message": "Recargar la extensión"
   }
 }

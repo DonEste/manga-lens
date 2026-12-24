@@ -373,5 +373,11 @@
   },
   "hostBusy": {
     "message": "The engine is already being started or stopped. Wait a moment."
+  },
+  "updateHint": {
+    "message": "The extension was updated on disk. Reload it to use the new version."
+  },
+  "btnReload": {
+    "message": "Reload the extension"
   }
 }
