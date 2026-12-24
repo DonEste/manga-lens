@@ -123,33 +123,43 @@ Optional hooks, looked up with `getattr`, so no stage is required to have them:
   "font covers the language").
 - `missing_runtime -> str | None`: the key of a `[runtime.*]` entry of `models.toml` that `manga-lens setup` has to
   download for this stage (the llama-json translator uses it for llama.cpp).
+- `extra_models -> tuple[str, ...]`: models the stage uses besides the one in its `model` setting, so that `setup`
+  downloads them and `doctor` checks them (the multilingual reader uses it for its second reader).
 
 ## Adding a target language
 
-Spanish is the only language that ships. A language is one module in `engine/src/manga_lens/languages/` with an
-object that satisfies `manga_lens.languages.Language`:
+English, French, German, Italian, Brazilian Portuguese and Spanish ship. A language is an object that satisfies
+`manga_lens.languages.Language`. For one written in the Latin alphabet, `languages/western.py` has the class
+`WesternLanguage`: fill in its fields. Otherwise write a module:
 
 ```python
-# languages/pt.py
-class Portuguese:
-    code = "pt"
-    name = "Portuguese"                    # English name used in the prompt: "Translate ... into Portuguese"
-    required_glyphs = "áàâãçéêíóôõú"       # `doctor` and the log warn when the font cannot draw them
-    short_words = frozenset({"o", "a", "os", "as", "de", "do", "da", "e", "em", "um", "uma"})   # never end a line
+# languages/ca.py
+class Catalan:
+    code = "ca"
+    name = "Catalan"                       # English name used in the prompt: "Translate ... into Catalan"
+    required_glyphs = "àçèéíïòóúü·"        # `doctor` and the log warn when the font cannot draw them
+    short_words = frozenset({"el", "la", "els", "les", "de", "i", "a", "en", "un", "una"})   # never end a line
+    prompt_notes = ""                      # optional rules for the "manga" prompt
+    japanese_notes = ""                    # optional: how to render Japanese interjections and forms of address
 
     def postprocess(self, text: str) -> str: ...      # punctuation and typography of the model output
     def upper(self, text: str) -> str: ...            # lettering case
     def syllables(self, word: str) -> list[str]: ...  # hyphenation points; [word] when unsure
 
-LANGUAGE = Portuguese()
+LANGUAGE = Catalan()
 ```
 
-Register it by adding `"pt": "manga_lens.languages.pt:LANGUAGE"` to `BUILTIN` in `languages/__init__.py` (or call
-`languages.register(...)` from your own package), then set `target_language = "pt"` at the top of `config.toml`. The
-language code is part of the translator and typesetter fingerprints, so cached pages of another language are never
-reused. Check `tests/test_languages.py` for a complete example (a made-up language) and for the tests a new language
-should get: prompt text, post-processing examples, syllables. Prompts live in `translators/prompts.py` as templates
-with `{language}`; the Spanish output is pinned byte for byte by a test.
+Then:
+
+1. Add `"ca": "manga_lens.languages.ca:LANGUAGE"` to `BUILTIN` in `languages/__init__.py` (or call
+   `languages.register(...)` from your own package).
+2. Add its name and its frequent words to `languages/detect.py`, so that pages written in it are recognised.
+3. Add the code to `TARGETS` in `extension/src/shared/settings.js`; a test checks that both lists are equal.
+
+The language asked for is part of the cache key, so pages in another language are never reused. See
+`tests/test_languages.py` (a complete made-up language) and `tests/test_multilingual.py` for the tests a new language
+should get: detection, prompt, post-processing examples, syllables. Prompts live in `translators/prompts.py` as
+templates with `{source}` and `{language}`; the Spanish output is pinned byte for byte by a test.
 
 ## Comparing a candidate with the current model
 

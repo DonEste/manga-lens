@@ -108,6 +108,84 @@ The last row keeps only the token embedding table (`token_embd`, used once per t
 **Decision:** keep Index-Translate 2B as the default because it is fast and safe on any 6 GB GPU, and offer Gemma 4
 E4B as the quality choice, with the settings above. Gemma 4 E2B is the middle option for GPUs with less free memory.
 
+## Round 5: more languages
+
+Version 1.0 assumed Japanese pages and Spanish output. Pages in English or Portuguese came out poor, so this round asked
+which part was to blame. Test material: 12 comic lines in English, Spanish, Portuguese, German, French and Italian
+([`latin_lines.json`](../../bench/references/latin_lines.json)), plus the OpenMantra English for Japanese → English and
+English → Spanish.
+
+**The translation models were never the limit.** Index-Translate 2B and Gemma 4 are multilingual. The parts made for
+Japanese and Spanish were the reader, the instructions given to the translator, and the typography of the result.
+
+### Reading
+
+Character error rate (%, lower is better) on lines lettered with four fonts, slightly rotated:
+
+| Reader | en | es | pt | de | fr | it | ms per bubble |
+|---|---|---|---|---|---|---|---|
+| Hayai OCR v2.7 (the only reader in 1.0) | 0.0 | 6.0 | 3.1 | 1.9 | 3.7 | 2.1 | 70 |
+| **PP-OCRv6 medium** + small line detector | 0.0 | 1.3 | 0.2 | 0.4 | 0.7 | 0.5 | 40 |
+| PP-OCRv6 small + small line detector | – | 1.3 | 0.5 | 0.5 | 0.9 | 0.6 | – |
+
+Hayai loses accents, ñ, ç and opening marks. PP-OCRv6 reads one line at a time, horizontally, so it cannot replace
+Hayai for vertical Japanese. **Decision:** read everything with Hayai and read a page again with PP-OCRv6 medium when
+its text is mostly in the Latin alphabet. It is loaded the first time such a page appears.
+
+These bubbles are synthetic. As a second check, 10 OpenMantra pages were lettered with the reference translations and read
+back by the whole detector and reader chain:
+
+| Reader | English page | Spanish page |
+|---|---|---|
+| Hayai OCR v2.7 | 1.3 | 8.3 |
+| PP-OCRv6 medium | 1.1 | **1.5** |
+
+Its most frequent mistake there is a narrow comic "U" read as "LI" ("LIN POCO" for "UN POCO"), which the translators
+understood in the pages we read.
+
+### Translating
+
+chrF for the average of the 30 language pairs, and for the OpenMantra pages. "Before" is what 1.0 would have done with a
+perfect reader.
+
+| Model and prompt | 30 pairs, before | 30 pairs, now | ja → en | en → es | s/page |
+|---|---|---|---|---|---|
+| **Index-Translate 2B, "base"** (fast) | 69.7 | 78.5 | 39.0 | 39.7 | 1.2 |
+| Index-Translate 2B, "manga" | – | 78.8 | 38.7 | 39.4 | 1.3 |
+| Hy-MT3 1.8B, "base" | 61.2 | 76.7 | 36.4 | 36.7 | 1.2 |
+| Hy-MT3 1.8B, "manga" | – | 76.3 | 36.8 | 37.4 | 1.3 |
+| Gemma 4 E2B, "manga" | – | 80.5 | 40.5 | 40.8 | 1.7 |
+| **Gemma 4 E4B, "manga"** (quality) | 75.4 | 79.4 | 43.8 | 39.7 | 9.1 |
+
+The time of Gemma 4 E4B was taken while other tests used the computer. In the whole pipeline it takes 5.9 s per page
+on five Japanese pages, the same as version 1.0 (6.0 s), and up to 16 s on pages with 17 bubbles.
+
+Japanese → Spanish did not get worse: 46.0 with Index-Translate 2B (45.5 in round 3); Hy-MT3 1.8B scored 44.5.
+
+**Capitals were the main problem.** Comics are lettered in capitals, and the small models treated "ESTAVA CHOVENDO" as
+if it were not ordinary text: they left whole words in Portuguese. Turning capitals into sentence case before translating
+fixed most of it. The lettering turns the result into capitals again, so nothing is lost on the page.
+
+**Decision:** keep the two profiles. Gemma 4 E4B is the best from Japanese. Between European languages the three models
+are close, so the fast profile is a good choice there: similar quality in a fraction of the time. Gemma 4 E2B is slightly
+ahead of the fast profile, but it is twice the size; it can be set in `config.toml`.
+
+### Models considered and not used
+
+- **Hy-MT3 1.8B** (November 2026, 102 languages): measured above; behind Index-Translate 2B at the same speed.
+- **Hy-MT3 7B and Index-Translate 9B**: too large for 6 GB next to the vision models.
+- **PaddleOCR-VL 1.6**: one reader for every script, but it needs more video memory than is left.
+- **Baberu OCR**: Japanese, Chinese and English only.
+- **Tiny Aya**: licence for non-commercial use only. **TranslateGemma 4B**: gave no usable JSON in round 3.
+
+Sources: [Index-Translate](https://arxiv.org/abs/2609.40181), [PP-OCRv6](https://arxiv.org/abs/2606.13108),
+[Hy-MT3](https://arxiv.org/abs/2611.27673).
+
+### Limits
+
+- Chinese and Korean pages are read by Hayai and translated, but have not been measured. Cyrillic is not supported.
+- Bubbles are sent to the translator in Japanese order (right to left). In Western comics this only affects the context.
+
 ## Sample pages
 
 Left to right: the original, Index-Translate 2B, Gemma 4 E4B (default font).
@@ -130,7 +208,7 @@ commercial font and cannot be distributed with manga-lens; users who own it can 
 
 ## Not pursued
 
-- **Other readers** (manga-ocr CPT-flex, nar-small, Hayai v2.5): reading is already at 1.3 % CER; two of them are
+- **Other Japanese readers** (manga-ocr CPT-flex, nar-small, Hayai v2.5): reading is already at 1.3 % CER; two of them are
   for non-commercial use only.
 - **Showing the page image to the translator**: Gemma 4 can read images, but this needs several times more memory
   and time than a 6 GB GPU allows.

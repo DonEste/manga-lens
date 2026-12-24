@@ -3,17 +3,19 @@
 [![CI](https://github.com/DonEste/manga-lens/actions/workflows/ci.yml/badge.svg)](https://github.com/DonEste/manga-lens/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Read Japanese manga in Spanish, in the page you already have open, using only your own computer.
+Read manga and comics in your language, in the page you already have open, using only your own computer.
 
 manga-lens is a Chrome extension plus a local engine. The extension finds the manga pages on a website and sends them to
 the engine on your PC. The engine finds the text, reads it, translates it, erases the original and draws the translation
 in its place. No page is sent to a cloud service.
 
 > **Status: early version.** It works, but a small local model makes mistakes: in our own test of 61 texts, about one in
-> eight was mistranslated. Sound effects, signs and decorative titles are left in Japanese.
+> eight was mistranslated. Sound effects, signs and decorative titles are left as they are.
 
 ## Features
 
+- Translates into English, French, German, Italian, Brazilian Portuguese or Spanish. The language of the page (those six,
+  Japanese, Chinese or Korean) is detected.
 - Replaces the images in place, without breaking the site's reader.
 - Translates the next pages in advance, so turning the page does not mean waiting.
 - Supports single-page readers, double pages, vertical strips, long webtoons, canvas readers, background images and pages
@@ -30,7 +32,7 @@ in its place. No page is sent to a cloud service.
 - Windows 10 or 11 and Chrome 120 or newer (tested on Windows 11 and Chrome 159)
 - An NVIDIA GPU with 6 GB of memory (tested on an RTX 3060 Laptop)
 - Python 3.11 or newer
-- About 6 GB of disk space: 2.2 GB of models, the rest for PyTorch
+- About 6 GB of disk space: 2.3 GB of models, the rest for PyTorch
 
 On that laptop a page takes 2 to 3 seconds on average. Pages with many bubbles take longer.
 
@@ -85,8 +87,9 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 
 1. Open a manga page and click the manga-lens icon. If the engine is off, choose the translator and press
    **Start engine**; the first start takes about 40 seconds.
-2. Choose **Turn translation on**. Chrome asks for permission for that site and its image server.
-3. Read. Pages are replaced as they are ready, and the next ones are prepared in advance.
+2. Choose the language to **translate into**. It is Spanish until you change it.
+3. Choose **Turn translation on**. Chrome asks for permission for that site and its image server.
+4. Read. Pages are replaced as they are ready, and the next ones are prepared in advance.
 
 | Shortcut | Action |
 |---|---|
@@ -94,6 +97,22 @@ powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 | `Alt+O` | Switch between the original and the translation |
 
 Glossary, number of pages prepared in advance and per-site settings are in the extension's options page.
+
+### Languages
+
+The output language is in the popup and in the options page. Changing it translates the open pages again; no restart is
+needed, and pages already translated into each language stay in the cache.
+
+- The language of the page is recognised from its text. Text that is already in the output language is left alone.
+- The Japanese, Chinese and Korean reader comes with the basic installation, and so does the reader for accented
+  letters. If you installed version 1.0, run `scripts\install.ps1` again to download the second one (88 MB).
+- Quality has been measured for Japanese to Spanish and English, and between the six output languages
+  ([results](docs/research/MODEL_COMPARISON.md#round-5-more-languages)). Chinese and Korean pages are read and
+  translated, but have not been measured.
+- Translating **into** Japanese, Chinese or Korean is not supported: the lettering only writes horizontal Latin text.
+- For pages in European languages, the **Fast** translator is nearly as good as **Quality** and much quicker. From
+  Japanese, **Quality** is clearly better.
+- Glossary terms are shared by all output languages.
 
 ### Translating a whole chapter first
 
@@ -126,7 +145,7 @@ for example Gemma 4 E2B (48.9, 4.7 s per page):
 [translator]
 adapter = "llama-json"
 model = "gemma-4-e2b"
-prompt = "manga"               # instructions for general chat models, with Spanish-specific rules
+prompt = "manga"               # instructions for general chat models, with rules for each language
 gpu_layers = 99
 ```
 
@@ -145,10 +164,10 @@ flowchart LR
   end
   subgraph Engine["Local engine (127.0.0.1)"]
     S[HTTP server<br/>queue, cache, glossary] --> D[Detect text and bubbles<br/>RF-DETR]
-    D --> R[Read Japanese<br/>Hayai OCR]
+    D --> R[Read text and detect its language<br/>Hayai OCR, PP-OCRv6]
     R --> T[Translate<br/>Index-Translate 2B or Gemma 4 on llama.cpp]
     R --> E[Erase text<br/>LaMa]
-    T --> Y[Typeset Spanish]
+    T --> Y[Letter the translation]
     E --> Y
   end
   W <--> S
@@ -198,7 +217,8 @@ manga-lens is licensed under [Apache-2.0](LICENSE). It builds on these projects,
 | Component | Used for | Licence |
 |---|---|---|
 | [Koharu Layout HighRes](https://huggingface.co/mayocream/koharu-layout-highres) | Text and bubble detection | Apache-2.0 |
-| [Hayai OCR v2.7](https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova) (model and bundled code) | Reading Japanese | Apache-2.0 |
+| [Hayai OCR v2.7](https://huggingface.co/JustANormalTinkerer/hayai-ocr-v2.7-supernova) (model and bundled code) | Reading Japanese, Chinese, Korean and English | Apache-2.0 |
+| [PP-OCRv6](https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_safetensors) (medium recogniser, small line detector) | Reading languages with accented letters | Apache-2.0 |
 | [Index-Translate 2B](https://huggingface.co/IndexTeam/Index-Translate-2B-GGUF) | Translation | Apache-2.0 |
 | [Gemma 4 E2B / E4B / 12B](https://huggingface.co/ggml-org/gemma-4-e4b-it-GGUF) (optional) | Translation | Apache-2.0 |
 | [LaMa Manga](https://huggingface.co/mayocream/lama-manga) | Erasing text | MIT |

@@ -158,7 +158,7 @@ function Invoke-Installation {
     $ModelsDir = (Resolve-Path $ModelsDir).Path
     Save-UserVariable 'MANGA_LENS_MODELS' $ModelsDir
     if (-not $Translators) {
-        Write-Host "Translators: fast = Index-Translate 2B (2.5 s per page); quality = Gemma 4 E4B (6.5 s per page, better Spanish)."
+        Write-Host "Translators: fast = Index-Translate 2B (2.5 s per page); quality = Gemma 4 E4B (6.5 s per page, better translations)."
         $Translators = Read-Choice 'Which ones to download: fast, quality or both' 'both' $Yes
     }
     $profiles = Get-ProfileList $Translators

@@ -82,9 +82,9 @@ sequenceDiagram
   CS->>SW: job Port (priority 0 = visible)
   SW->>SW: checks origin, permissions and non-private address
   SW->>SW: downloads the image (declarativeNetRequest Referer rule)
-  SW->>H: POST /v1/translate?session&page&priority&id
+  SW->>H: POST /v1/translate?session&page&priority&id&target
   H->>H: checks Host, Origin and token
-  H->>CA: looks up sha256(version, glossary, bytes)
+  H->>CA: looks up sha256(version, glossary, target, bytes)
   alt cache hit
     CA-->>H: WebP and texts
     H-->>SW: 200 WebP, X-Cache: hit
@@ -115,8 +115,11 @@ flowchart TD
   IN["RGB image"] --> D["1. detect: RF-DETR (PyTorch, fp16)"]
   D -->|"no blocks: image unchanged"| OUT
   D --> R["2. read: Hayai OCR (PyTorch, fp16)"]
-  R -->|"nothing readable: image unchanged"| OUT
-  R --> M["text mask of the readable blocks"]
+  R -->|"mostly Latin alphabet"| R2["read those blocks again: PP-OCRv6"]
+  R --> L["detect the language of the page (no model)"]
+  R2 --> L
+  L -->|"nothing readable, or already in the target language: image unchanged"| OUT
+  L --> M["text mask of the blocks to translate"]
   M --> T["3a. translate: llama-server (main thread)"]
   M --> E["3b. erase: LaMa Manga (eraser thread, bf16)"]
   T --> J["wait for both"]
@@ -147,8 +150,8 @@ flowchart TD
 |---|---|
 | `types.py` | Data classes (`Block`, `Detection`, `Context`, `TypesetResult`) and the `Detector`, `Reader`, `Translator`, `Eraser`, `Typesetter` and `Engine` protocols |
 | `registry.py` | Maps `(stage, name)` to a factory. Adapters are imported lazily, only when selected; `"package.module:Factory"` selects a third-party adapter |
-| `config.py` + `default_config.toml` | Typed settings from `config.toml` with defaults (including `target_language`); validation with clear errors |
-| `languages/` | One module per target language: prompt name, output typography, hyphenation, casing, required glyphs |
+| `config.py` + `default_config.toml` | Typed settings from `config.toml` with defaults (including `target_language`, for requests that name none); validation with clear errors |
+| `languages/` | Target languages: prompt name, output typography, hyphenation, casing, required glyphs (`es.py`, `western.py`); `detect.py` recognises the language of a page |
 | `models.py` + `models.toml` | Model manifest (repository, pinned revision, files, `weights`, size, sha256, licence) and lookup on disk |
 | `installer.py` | `manga-lens setup`: verified HTTPS downloads, atomic install, safe zip extraction |
 | `factory.py` | Builds a `Pipeline` from a `Config` (the only place that wires stages) |
@@ -180,10 +183,10 @@ Rules:
    plus a few lines in `config.toml`. Nothing else changes.
 2. Every adapter exposes `load()`, `close()` and `fingerprint` (a string that changes whenever its output could
    change). The pipeline version is derived from the fingerprints and the pipeline settings. The cache key is
-   `sha256(version, glossary digest, image bytes)`: the glossary snapshot is taken when the request arrives and
+   `sha256(version, glossary digest, target language, image bytes)`: the glossary snapshot is taken when the request arrives and
    travels with the job, so a page is never cached under a glossary it was not translated with.
 3. Prompts and model-specific parameters belong to the adapter options, never to the pipeline. The pipeline always
-   passes `Context(pages, glossary)`; an adapter decides what to use (the llama-json translator keeps `context_pages = 0`
+   passes `Context(pages, glossary, target, source)`; an adapter decides what to use (the llama-json translator keeps `context_pages = 0`
    by default, but always applies the glossary).
 4. A translator never reports success for a page it could not translate: backend outages raise
    `TranslatorUnavailable` (HTTP 500 `engine_error`, nothing cached). Only a text the model answered badly stays
@@ -366,7 +369,7 @@ without an `Origin`, are accepted, and `Host` must be `127.0.0.1` or `localhost`
 |---|---|
 | `GET /v1/health` | `{"status": "loading" \| "ready" \| "error", "version": …, "profile": …}` (nothing else). With `?nonce=` (32–128 hex digits) also `proof`: HMAC-SHA256 of `manga-lens-proof:<nonce>:<port>` keyed with the token |
 | `POST /v1/shutdown` | Asks `manga-lens serve` to stop (202); used by the native host |
-| `POST /v1/translate?session=S&page=N&priority=P&id=ID` | Body: PNG only (the extension re-encodes every image in Chrome). Returns the translated image. `priority`: 0 visible, 1 prefetch |
+| `POST /v1/translate?session=S&page=N&priority=P&id=ID&target=LANG` | Body: PNG only (the extension re-encodes every image in Chrome). Returns the translated image. `target`: `de`, `en`, `es`, `fr`, `it` or `pt` (400 `bad_language` otherwise); without it, `target_language` of the configuration. `priority`: 0 visible, 1 prefetch |
 | `POST /v1/cancel?id=ID` | Cancels a queued or running job |
 | `GET /v1/texts?key=K` | `[{box, source, target}]`; `K` comes from the `X-Cache-Key` response header |
 | `GET /v1/glossary`, `PUT /v1/glossary` | `{"terms": {"source": "target"}}`; at most 500 terms, 40-character terms, 60-character renderings. Stored in `~/.manga-lens/glossary.json` |
