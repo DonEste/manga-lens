@@ -14,6 +14,8 @@ node extension/e2e/harness.mjs                    # smoke run: open a reader, tu
 - **Engine**: Node mock by default (`mock-engine.mjs`, no Python). `ENGINE=python` runs `python -m manga_lens.cli serve --fake-engine`
   (`ENGINE_PYTHON` = interpreter); cases that need mock-only controls are then skipped. `MM_REAL=1` uses the real engine on 8777
   (token read from `~/.manga-lens/token` inside the process, never printed).
+- **Native host**: always simulated (absent, or `launch({ fakeHost })`), so the tests never reach a manga-lens installed on
+  the same PC. Only `MM_REAL=1` talks to the real one.
 - **Real pages** for manual use: `PAGES_DIR=<folder>` and open `/?f=m`.
 - **Extension under test**: `MM_EXT=<folder>` tests another copy of `extension/src` (e.g. a snapshot).
 - The harness copies `extension/src` to a temp folder, widens `host_permissions` to the test hosts, writes its own `local.json`

@@ -387,8 +387,17 @@ export async function launch(opt = {}) {
       const pj = path.join(ext, 'popup.js');
       fs.writeFileSync(pj, `globalThis.__permRequests = []; { const r = chrome.permissions.request.bind(chrome.permissions); chrome.permissions.request = (p) => { globalThis.__permRequests.push(JSON.parse(JSON.stringify(p))); return r(p); }; }\n` + fs.readFileSync(pj, 'utf8'));
     }
+    if (!o.real) {
+      // The copy under test has the id of the installed extension, so on a PC with manga-lens installed Chrome would let it
+      // talk to the user's own native host: it would follow the real engine's port, and could even start or stop it.
+      const reply = o.fakeHost       // a host that answers with this state (start switches the profile)
+        ? `{ globalThis.__hostCalls = [...(globalThis.__hostCalls || []), m]; if (m.cmd === 'start') Object.assign(state, { running: true, status: 'ready', profile: m.profile, target: m.target ?? state.target }); return { ok: true, port: ${h.enginePort}, token: ${JSON.stringify(h.token)}, ...state }; }`
+        : `{ throw new Error('Specified native messaging host not found.'); }`;
+      const sw = path.join(ext, 'sw.js');
+      fs.writeFileSync(sw, fs.readFileSync(sw, 'utf8') + `\n{ const state = ${JSON.stringify(o.fakeHost || {})}; chrome.runtime.sendNativeMessage = async (_, m) => ${reply}; }\n`);
+    }
     const ci = !!process.env.CI;
-    const args = [`--user-data-dir=${h.path('profile')}`, '--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
+    const args = [...(o.lang ? [`--lang=${o.lang}`] : []), `--user-data-dir=${h.path('profile')}`, '--headless=new', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
       `--host-resolver-rules=${RESOLVER_RULES}`, '--no-first-run', '--no-default-browser-check', '--disable-sync', '--disable-background-networking',
       '--disable-default-apps', '--disable-component-update', '--password-store=basic', '--window-size=1100,950',
       ...(ci ? ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] : []), 'about:blank'];
