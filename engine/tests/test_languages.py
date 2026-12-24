@@ -161,7 +161,7 @@ class TestAnotherLanguageEndToEnd(TranslatorBase):
         typesetter = ClassicTypesetter(TypesetterConfig(font="builtin"), Pirate())
         typesetter.load()
         typesetter.compose(page, [block])
-        state = typesetter._states[0]
+        state = typesetter._fonts(typesetter.language)[0]
         self.assertEqual(state.normalize("Hello There")[0], "hello there")      # Pirate.upper lower-cases
 
     def test_a_font_missing_the_required_glyphs_is_reported(self):

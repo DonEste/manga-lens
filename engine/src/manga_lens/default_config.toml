@@ -2,7 +2,7 @@
 # Every stage table selects an adapter (and a model from models.toml where the adapter needs one);
 # all other keys are options of that adapter. An adapter may also be given as "package.module:Factory".
 
-target_language = "es"     # translation language; one module per language in manga_lens/languages/
+target_language = "es"     # de, en, es, fr, it or pt: used when a request names no language (the extension always does)
 
 [pipeline]
 overlap = true            # erase text on the GPU while the translator works
@@ -19,8 +19,10 @@ include_onomatopoeia = false
 dilation = 2              # px added around glyphs in the erase mask
 
 [reader]
-adapter = "hayai"
+adapter = "multilingual"  # reads every page with `model`; pages in the Latin alphabet again with `latin_model`
 model = "hayai-ocr-v2.7"
+latin_model = "pp-ocrv6-medium-rec"   # "" = off
+lines_model = "pp-ocrv6-small-det"    # finds the lines for latin_model
 device = "cuda"
 precision = "fp16"
 batch = 16
@@ -31,7 +33,7 @@ margin = 0.06             # crop margin around each block, as a fraction of its 
 [translator]
 adapter = "llama-json"
 model = "index-translate-2b"
-prompt = "base"           # "base", "natural", or set `instruction = "..."` yourself
+prompt = "base"           # "base", "natural", "manga", or set `instruction = "..."` yourself
 context_pages = 0         # earlier pages of the session shown to the model; 0 disables context
 context_size = 6144       # llama-server context window in tokens
 gpu_layers = 99

@@ -25,8 +25,11 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from . import fingerprint as _fingerprint
+from . import languages
 from .config import PipelineSettings
 from .errors import StageError, TranslatorUnavailable, WarmUpError
+from .languages import Language, detect
+from .languages.es import LANGUAGE as SPANISH
 from .types import Block, Cancelled, Context, Detector, Eraser, Reader, Translator, Typesetter
 
 log = logging.getLogger("manga_lens.pipeline")
@@ -34,10 +37,12 @@ log = logging.getLogger("manga_lens.pipeline")
 
 class Pipeline:
     def __init__(self, detector: Detector, reader: Reader, translator: Translator, eraser: Eraser,
-                 typesetter: Typesetter, settings: PipelineSettings | None = None) -> None:
+                 typesetter: Typesetter, settings: PipelineSettings | None = None,
+                 language: Language = SPANISH) -> None:
         self.settings = settings or PipelineSettings()
         self.detector, self.reader, self.translator = detector, reader, translator
         self.eraser, self.typesetter = eraser, typesetter
+        self.language = language                     # the target of requests that name none
         self.version = "unloaded"
         self.timings: dict[str, float] = {}
         self._pool = ThreadPoolExecutor(1, thread_name_prefix="erase")
@@ -91,7 +96,7 @@ class Pipeline:
             h.update(f"{name}={stage.fingerprint}\n".encode())
         s = self.settings
         h.update(repr((s.overlap, s.halo_dilation)).encode("utf-8"))
-        h.update(_fingerprint.fingerprint("pipeline", sys.modules[__name__]).encode("utf-8"))
+        h.update(_fingerprint.fingerprint("pipeline", detect, sys.modules[__name__]).encode("utf-8"))
         return "ml-" + h.hexdigest()[:16]
 
     def _warm_up(self) -> None:
@@ -114,7 +119,8 @@ class Pipeline:
                 cancelled: Callable[[], bool]) -> tuple[np.ndarray, list[Block]]:
         times: dict[str, float] = {}
         self.timings = times
-        context = replace(context, cancelled=cancelled)
+        language = languages.get(context.target) if context.target else self.language
+        context = replace(context, cancelled=cancelled, target=language.code)
 
         def check() -> None:
             if cancelled():
@@ -128,7 +134,11 @@ class Pipeline:
         check()
         with _timed(times, "read"):
             self._read(image, blocks)
-        readable = [i for i, b in enumerate(blocks) if b.source.strip()]
+        sources = [b.source for b in blocks]
+        context.source = detect.page_language(sources)
+        # Text that is already in the language asked for is left as it is.
+        readable = [i for i, code in enumerate(detect.text_languages(sources))
+                    if sources[i].strip() and code != language.code]
         if not readable:
             return image.copy(), blocks
         check()
@@ -141,7 +151,7 @@ class Pipeline:
                 self._restore(image, clean, blocks, untranslated, [i for i in readable if blocks[i].target])
         check()
         with _timed(times, "compose"):
-            typeset = self.typesetter.compose(clean, blocks)
+            typeset = self.typesetter.compose(clean, blocks, language)
         times["overflowed"] = float(typeset.overflowed)
         times["reduced"] = float(typeset.shrunk)
         times["fonts"] = float(typeset.fonts)          # must be 1: one font family per page

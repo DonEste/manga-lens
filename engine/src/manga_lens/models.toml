@@ -17,7 +17,7 @@ platform = "win32"
 
 [models.index-translate-2b]
 role = "translator"
-description = "Index-Translate 2B (Q4_K_M GGUF), Japanese to many languages"
+description = "Index-Translate 2B (Q4_K_M GGUF): fast translation between many languages"
 repo = "IndexTeam/Index-Translate-2B-GGUF"
 revision = "3a0eca6ce931d88d00614d427ab3ed8ff0743902"
 license = "Apache-2.0"
@@ -57,7 +57,7 @@ files = [
 
 [models."hayai-ocr-v2.7"]
 role = "reader"
-description = "Hayai OCR v2.7 supernova (SigLIP2 NaFlex encoder + decoder), Japanese manga text"
+description = "Hayai OCR v2.7 supernova (SigLIP2 NaFlex encoder + decoder): Japanese, Chinese, Korean and English comic text"
 repo = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
 revision = "b00317ed69fccee5f787187d913fcf8a96f37f65"
 license = "Apache-2.0"
@@ -66,6 +66,31 @@ files = [
   { name = "config.json", size = 540, sha256 = "e5cf0e59b888ef29155edb40b28f42184b1e22523fca3b38ba62261e743cb91b" },
   { name = "model.safetensors", size = 633564960, sha256 = "3d8c1971cfb7d2e6d8070041389673ceefed5dc597c9cefbc13be54f837f53cf" },
   { name = "tokenizer.json", size = 1247253, sha256 = "f8a0a909c628a684fe463094614e236a8b1d3609e7770f77e7beafaf1056bf13" },
+]
+
+[models.pp-ocrv6-medium-rec]
+role = "reader"
+description = "PP-OCRv6 medium: reads lines of text in the Latin alphabet, accents included"
+repo = "PaddlePaddle/PP-OCRv6_medium_rec_safetensors"
+revision = "024cad6a831de75c2c3c26e711ba8c4a82ccd24b"
+license = "Apache-2.0"
+weights = "model.safetensors"
+files = [
+  { name = "config.json", size = 1131, sha256 = "aa5f351b4a7df95cc4953f013d53a6d44205f1bb0aee0ec7eb243d1d8fae1c27" },
+  { name = "preprocessor_config.json", size = 206177, sha256 = "2b24fa36f548893f26a931cf44f1a1a6b2b14ed7e2f8f8e28e6848801a8278db" },
+  { name = "model.safetensors", size = 76741720, sha256 = "5f43c16f2a684b1d2284662178bdb604febd3d6bfdb5ca73828d08d0f7c0c3e9" },
+]
+
+[models.pp-ocrv6-small-det]
+role = "reader"
+description = "PP-OCRv6 small line detector, used by pp-ocrv6-medium-rec"
+repo = "PaddlePaddle/PP-OCRv6_small_det_safetensors"
+revision = "eae2ee920a39fb3087637d3dbb58df1896ec1f24"
+license = "Apache-2.0"
+weights = "model.safetensors"
+files = [
+  { name = "config.json", size = 1096, sha256 = "b42d76ab6325d5234e1afc9987b73dc592b0ec8437c8a29d46ba6209b79252eb" },
+  { name = "model.safetensors", size = 9938124, sha256 = "89a96a8adc4e9cd0c994098edc76022e496d35844392562b4694c8fbc583f2da" },
 ]
 
 [models.koharu-layout-highres]

@@ -22,7 +22,9 @@ Factory = Callable[["BuildContext"], Any]
 
 BUILTIN: dict[tuple[str, str], str] = {
     ("detector", "rfdetr"): "manga_lens.detectors.rfdetr:create",
+    ("reader", "multilingual"): "manga_lens.readers.multilingual:create",
     ("reader", "hayai"): "manga_lens.readers.hayai:create",
+    ("reader", "ppocr"): "manga_lens.readers.ppocr:create",
     ("translator", "llama-json"): "manga_lens.translators.llama_json:create",
     ("eraser", "lama"): "manga_lens.erasers.lama:create",
     ("typesetter", "classic"): "manga_lens.typesetters.classic:create",

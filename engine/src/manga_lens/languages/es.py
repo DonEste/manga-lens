@@ -143,7 +143,9 @@ def _open_marks(p: str) -> str:
 PROMPT_NOTES = (
     "Spanish specifics:\n"
     "- Use neutral Latin American Spanish and Spanish punctuation: ¡...! and ¿...? (¡¿...?! for both). Keep \"...\" "
-    "where the original trails off, and stutters like \"Q-qué\".\n"
+    "where the original trails off, and stutters like \"Q-qué\"."
+)
+JAPANESE_NOTES = (
     "- Interjections and cries: いたっ/痛っ = \"¡Ay!\", なっ = \"¡¿Qué?!\", えっ = \"¿Eh?\", うぅ = \"Uuh...\", "
     "ははっ = \"Ja, ja\".\n"
     "- 店長 is \"jefe\" when it is used to address someone; 先輩 is the person's name or \"senpai\"."
@@ -156,6 +158,7 @@ class Spanish:
     required_glyphs = REQUIRED_GLYPHS
     short_words = SHORT_WORDS
     prompt_notes = PROMPT_NOTES
+    japanese_notes = JAPANESE_NOTES
 
     @staticmethod
     def postprocess(text: str) -> str:

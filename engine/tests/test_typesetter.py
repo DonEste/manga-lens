@@ -74,7 +74,7 @@ class TestSyllables(unittest.TestCase):
 @unittest.skipUnless(real_font_available(), "needs a real font (Bahnschrift, DejaVu Sans or Arial)")
 class TestFont(Base):
     def test_the_chosen_font_covers_spanish(self):
-        font = self.comp._states[0]
+        font = self.comp._fonts(self.comp.language)[0]
         self.assertIsNotNone(font.path)
         missing = [c for c in SPANISH_CHARS if not font.supports(c)]
         self.assertEqual(missing, [], font.path)

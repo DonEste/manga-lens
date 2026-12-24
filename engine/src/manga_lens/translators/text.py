@@ -21,6 +21,29 @@ def clean_input(t: str, maximum: int) -> str:
     return t[:maximum]
 
 
+def sentence_case(t: str, language: str = "") -> str:
+    """Text lettered in capitals, as most comics are, in sentence case; anything else unchanged.
+
+    Small models read "ESTAVA CHOVENDO" as if it were not ordinary text and leave words untranslated. Names lose their
+    capital letter, which does not matter: the translation is lettered in capitals again.
+    """
+    letters = [c for c in t if c.isalpha()]
+    upper = sum(c.isupper() for c in letters)
+    if len(letters) < 2 or upper < 0.7 * len(letters) or RE_CJK.search(t):
+        return t
+    t = re.sub(r"(^|[.!?…]\s+|[¿¡\"«“])([^\W\d_])", lambda m: m[1] + m[2].upper(), t.lower())
+    if language != "en":
+        return t
+    return re.sub(r"(?<![\w'])i(?=$|[\s,.!?…]|'(?:m|ll|ve|d)\b)", "I", t)
+
+
+def mentions(text: str, term: str) -> bool:
+    """Whether the glossary ``term`` appears in ``text``: as a whole word, in any case, for scripts that have both."""
+    if RE_CJK.search(term):
+        return term in text
+    return re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.IGNORECASE) is not None
+
+
 def normalize(s: str) -> str:
     s = unicodedata.normalize("NFD", s.lower())
     s = "".join(c for c in s if not unicodedata.combining(c))

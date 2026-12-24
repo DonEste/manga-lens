@@ -42,7 +42,7 @@ class TestConfig(unittest.TestCase):
     def test_defaults_name_the_five_builtin_adapters(self):
         cfg = load_config()
         self.assertEqual({k: v.adapter for k, v in cfg.stages().items()},
-                         {"detector": "rfdetr", "reader": "hayai", "translator": "llama-json",
+                         {"detector": "rfdetr", "reader": "multilingual", "translator": "llama-json",
                           "eraser": "lama", "typesetter": "classic"})
         self.assertEqual(cfg.translator.model, "index-translate-2b")
         self.assertEqual(cfg.detector.options["device"], "cuda")
@@ -55,6 +55,17 @@ class TestConfig(unittest.TestCase):
         for key in models:
             self.assertEqual(manifest.model(key).key, key)
 
+    def test_setup_and_doctor_know_the_second_reader_models(self):
+        from manga_lens.doctor import wanted_models
+        from manga_lens.models import ModelStore
+        with tempfile.TemporaryDirectory() as d:
+            wanted = wanted_models(load_config(), load_manifest(), ModelStore([Path(d)]))
+            p = Path(d) / "c.toml"
+            p.write_text('[reader]\nlatin_model = ""\n')
+            without = wanted_models(load_config(p), load_manifest(), ModelStore([Path(d)]))
+        self.assertEqual(wanted - without, {"pp-ocrv6-medium-rec", "pp-ocrv6-small-det"})
+        self.assertIn("hayai-ocr-v2.7", without)
+
     def test_user_file_overrides_options_and_adapter(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "c.toml"
@@ -62,7 +73,7 @@ class TestConfig(unittest.TestCase):
             cfg = load_config(p)
         self.assertEqual((cfg.translator.adapter, cfg.translator.model, cfg.translator.options), ("x.y:Make", "other", {"foo": 1}))
         self.assertFalse(cfg.pipeline.overlap)
-        self.assertEqual(cfg.reader.adapter, "hayai")
+        self.assertEqual(cfg.reader.adapter, "multilingual")
 
     def test_gemma_translators_and_extra_server_arguments(self):
         with tempfile.TemporaryDirectory() as d:
@@ -72,7 +83,7 @@ class TestConfig(unittest.TestCase):
             pipe = build_pipeline(load_config(p))
         server = pipe.translator.server
         self.assertEqual(server.args_extra, ["-ot", "token_embd=CPU"])
-        self.assertIn("Spanish specifics", pipe.translator.v.instruction)
+        self.assertIn("Spanish specifics", pipe.translator.instruction(pipe.translator.language, "ja"))
         manifest = load_manifest()
         for key in ("gemma-4-e2b", "gemma-4-e4b", "gemma-4-12b"):
             self.assertEqual(manifest.model(key).role, "translator")

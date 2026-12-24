@@ -93,12 +93,14 @@ class Server:
         self._ready.wait(timeout)
         return self._state == "ready"
 
-    def key(self, data: bytes, glossary_digest: str = "") -> str:
-        """Cache key: anything that changes the output (engine version, glossary, image bytes) is part of it."""
+    def key(self, data: bytes, glossary_digest: str = "", target: str = "") -> str:
+        """Cache key: anything that changes the output (engine version, language, glossary, image bytes) is part of it."""
         h = hashlib.sha256()
         h.update(self.engine.version.encode("utf-8"))
         h.update(b"\0")
         h.update(glossary_digest.encode("utf-8"))
+        h.update(b"\0")
+        h.update(target.encode("utf-8"))
         h.update(b"\0")
         h.update(data)
         return h.hexdigest()
@@ -137,7 +139,7 @@ class Server:
     def _process(self, payload: dict, cancelled):
         arr = decode_image(payload["data"])
         ctx = self.sessions.context(payload["session"], payload["page"])
-        ctx = Context(ctx.pages, payload["glossary"])
+        ctx = Context(ctx.pages, payload["glossary"], target=payload["target"])
         output, blocks = self.engine.process(arr, ctx, cancelled)
         tm = getattr(self.engine, "timings", None)
         if isinstance(tm, dict):

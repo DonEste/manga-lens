@@ -11,6 +11,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
+from .. import languages
 from ..types import Cancelled
 from .cache import image_mime_type, is_valid_key
 from .errors import HttpError, ImageDecodeError
@@ -300,15 +301,20 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(503, "loading", "The engine is still loading")
         if app.status == "error":
             raise HttpError(503, "engine_failed", "The engine failed to load; see the console of manga-lens serve")
-        self._only(params, ("session", "page", "priority", "id"))
+        self._only(params, ("session", "page", "priority", "id", "target"))
         session = self._id_param(params, "session", None)
         page = self._int_param(params, "page", 0, 1_000_000, None)
         priority = self._int_param(params, "priority", 0, 1, 0)
         id_ = self._id_param(params, "id", None) or uuid.uuid4().hex
+        target = params.get("target", "")
+        if target and target not in languages.available():
+            raise HttpError(400, "bad_language", f"'target' must be one of {', '.join(languages.available())}")
+        if session is not None and target:
+            session = f"{session}:{target}"          # earlier pages are only useful context in the same language
         data = self._read_body(budget=app.budget)
         inspect_image(data)
         glossary, glossary_digest = app.glossary.snapshot()
-        key = app.key(data, glossary_digest)
+        key = app.key(data, glossary_digest, target)
         extra = {"X-Cache-Key": key}
 
         hit = app.cache.get(key)
@@ -317,7 +323,8 @@ class Handler(BaseHTTPRequestHandler):
             app.sessions.record(session, page, [(t["source"], t["target"]) for t in texts])
             return self._send(200, image_mime_type(webp) or "image/webp", webp, {**extra, "X-Cache": "hit"})
 
-        payload = {"data": data, "session": session, "page": page, "key": key, "glossary": glossary}
+        payload = {"data": data, "session": session, "page": page, "key": key, "glossary": glossary,
+                   "target": target}
         try:
             sub = app.queue.submit(id_, key, priority, payload)
         except DuplicateId:

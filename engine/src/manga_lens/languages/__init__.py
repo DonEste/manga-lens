@@ -1,15 +1,17 @@
-"""Target languages. One module per language; the stages that depend on the language receive a ``Language``.
+"""Target languages. The stages that depend on the language receive a ``Language``; every request can ask for another.
 
-Adding a language: create ``languages/<code>.py`` with a class that satisfies :class:`Language` and a module-level
-``LANGUAGE`` instance, then add the code to ``BUILTIN`` below (or call :func:`register` from your own package).
-Select it with ``target_language = "<code>"`` at the top of ``config.toml``.
+Adding a language: write an object that satisfies :class:`Language` (``western.py`` has a ready-made class for
+languages written in the Latin alphabet, ``es.py`` is a complete example) and add its code to ``BUILTIN`` below, or
+call :func:`register` from your own package. ``target_language = "<code>"`` in ``config.toml`` is the language used by
+requests that name none. ``detect.py`` recognises the language a page is written in.
 
-Optional: a ``prompt_notes`` string with rules for the "manga" prompt (punctuation, how to render common
-interjections and forms of address in that language). Use :func:`prompt_notes` to read it.
+Optional strings with rules for the "manga" prompt, read with :func:`prompt_notes`: ``prompt_notes`` (punctuation,
+register) and ``japanese_notes`` (how to render common Japanese interjections and forms of address).
 """
 from __future__ import annotations
 
 import importlib
+from types import ModuleType
 from typing import Protocol, runtime_checkable
 
 from ..errors import ConfigError
@@ -35,13 +37,21 @@ class Language(Protocol):
         ...
 
 
-def prompt_notes(language: object) -> str:
-    """The language's extra rules for the "manga" prompt, or "" when it has none."""
-    notes = getattr(language, "prompt_notes", "")
-    return notes if isinstance(notes, str) else ""
+def prompt_notes(language: object, source: str = "ja") -> str:
+    """The language's extra rules for the "manga" prompt when translating from ``source``, or "" when it has none."""
+    names = ("prompt_notes", "japanese_notes") if source == "ja" else ("prompt_notes",)
+    notes = (getattr(language, name, "") for name in names)
+    return "\n".join(n for n in notes if isinstance(n, str) and n)
 
 
-BUILTIN: dict[str, str] = {"es": "manga_lens.languages.es:LANGUAGE"}
+BUILTIN: dict[str, str] = {
+    "de": "manga_lens.languages.western:GERMAN",
+    "en": "manga_lens.languages.western:ENGLISH",
+    "es": "manga_lens.languages.es:LANGUAGE",
+    "fr": "manga_lens.languages.western:FRENCH",
+    "it": "manga_lens.languages.western:ITALIAN",
+    "pt": "manga_lens.languages.western:PORTUGUESE",
+}
 _registered: dict[str, Language] = {}
 
 
@@ -53,15 +63,25 @@ def unregister(code: str) -> None:
     _registered.pop(code, None)
 
 
+def available() -> list[str]:
+    """Codes that can be asked for, sorted."""
+    return sorted(set(BUILTIN) | set(_registered))
+
+
 def get(code: str) -> Language:
     if code in _registered:
         return _registered[code]
     target = BUILTIN.get(code)
     if target is None:
-        known = ", ".join(sorted(set(BUILTIN) | set(_registered)))
-        raise ConfigError(f"unknown target_language {code!r}; available: {known}")
+        raise ConfigError(f"unknown target_language {code!r}; available: {', '.join(available())}")
     module_name, _, attr = target.partition(":")
     language = getattr(importlib.import_module(module_name), attr)
     if not isinstance(language, Language):
         raise ConfigError(f"language module {module_name!r} does not satisfy the Language protocol")
     return language
+
+
+def modules(language: Language) -> list[ModuleType]:
+    """Source modules that shape the output in any language (for fingerprints): the built-in ones and ``language``'s."""
+    names = {target.partition(":")[0] for target in BUILTIN.values()} | {type(language).__module__, f"{__name__}.detect"}
+    return [importlib.import_module(name) for name in sorted(names)]

@@ -11,6 +11,8 @@ from typing import Protocol, runtime_checkable
 
 import numpy as np
 
+from .languages import Language
+
 
 @dataclass(frozen=True)
 class Box:
@@ -30,7 +32,7 @@ class Block:
     # Typesetters also accept full-page masks, for compatibility.
     bubble_mask: np.ndarray | None = None
     vertical: bool = True
-    source: str = ""                  # recognised text (Japanese)
+    source: str = ""                  # recognised text
     target: str = ""                  # translation; empty means "leave the original untouched"
 
 
@@ -50,6 +52,8 @@ class Context:
 
     pages: list[list[tuple[str, str]]] = field(default_factory=list)   # earlier pages, oldest first: [(source, target)]
     glossary: dict[str, str] = field(default_factory=dict)             # source term -> required rendering
+    target: str = ""                  # code of the language to translate into; "" = the configured target_language
+    source: str = "ja"                # code of the page's language (languages/detect.py); "" = not recognised
     # Polled by slow translators: when it returns True they stop early and raise Cancelled.
     cancelled: Callable[[], bool] = _never_cancelled
 
@@ -83,7 +87,8 @@ class Stage(Protocol):
     """Lifecycle shared by all stages.
 
     Optional hooks (looked up with ``getattr``): ``diagnose() -> list[Check]`` adds lines to ``manga-lens doctor``;
-    ``missing_runtime -> str | None`` names a ``[runtime.*]`` entry of models.toml that `setup` must fetch.
+    ``missing_runtime -> str | None`` names a ``[runtime.*]`` entry of models.toml that `setup` must fetch;
+    ``extra_models -> tuple[str, ...]`` are models the stage uses besides the one in its ``model`` setting.
 
     ``fingerprint`` is a string that changes whenever the stage's output could change (model revision, settings,
     its own code). The pipeline version, and with it the cache key, is derived from the fingerprints.
@@ -128,7 +133,9 @@ class Eraser(Stage, Protocol):
 
 @runtime_checkable
 class Typesetter(Stage, Protocol):
-    def compose(self, clean: np.ndarray, blocks: list[Block]) -> TypesetResult: ...
+    def compose(self, clean: np.ndarray, blocks: list[Block], language: Language | None = None) -> TypesetResult:
+        """Letter ``block.target`` in every block. ``language``: the target language; None = the configured one."""
+        ...
 
 
 STAGE_PROTOCOLS: dict[str, type] = {

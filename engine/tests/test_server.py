@@ -58,6 +58,7 @@ class EngineStub:
         self.gates = {}
         self.fails = set()
         self.fail_with = None
+        self.targets = []
 
     def ev(self, d, k):
         with self.lock:
@@ -75,6 +76,7 @@ class EngineStub:
             self.calls.append({"w": w, "h": h, "ctx": [list(p) for p in context.pages],
                                   "pixel": tuple(int(x) for x in image[0, 0])})
         self.glossaries.append(dict(context.glossary))
+        self.targets.append(context.target)
         self.ev(self.started, w).set()
         gate = self.gates.get(w)
         if gate is not None:
@@ -668,6 +670,34 @@ class TestCacheInServer(Base):
         self.assertLess(len(srv.cache), 8)
         self.assertIn(keys[-1], srv.cache)
         self.assertNotIn(keys[0], srv.cache)
+
+
+class TestTargetLanguage(Base):
+    def ask(self, target, w=11, extra=""):
+        return self.request("POST", f"/v1/translate?target={target}{extra}", make_image(w))
+
+    def test_every_language_has_its_own_translation_in_the_cache(self):
+        a, b, again = self.ask("de"), self.ask("en"), self.ask("de")
+        self.assertEqual([r.status for r in (a, b, again)], [200] * 3)
+        self.assertEqual(self.engine.targets, ["de", "en"])
+        self.assertNotEqual(a.hdr["x-cache-key"], b.hdr["x-cache-key"])
+        self.assertEqual((again.hdr["x-cache"], again.hdr["x-cache-key"]), ("hit", a.hdr["x-cache-key"]))
+
+    def test_without_a_target_the_configured_language_applies(self):
+        self.assertEqual(self.translate(w=11).status, 200)
+        self.assertEqual(self.engine.targets, [""])
+
+    def test_an_unknown_language_is_refused_before_reading_the_image(self):
+        r = self.ask("xx")
+        self.assertEqual((r.status, r.json()["error"]), (400, "bad_language"))
+        self.assertIn("de, en, es", r.json()["message"])
+        self.assertEqual(self.engine.calls, [])
+
+    def test_pages_in_another_language_are_not_context(self):
+        self.ask("de", 11, "&session=s&page=1")
+        self.ask("en", 12, "&session=s&page=2")
+        self.ask("de", 13, "&session=s&page=3")
+        self.assertEqual([c["ctx"] for c in self.engine.calls], [[], [], [[("src11", "tgt11")]]])
 
 
 class TestContext(Base):

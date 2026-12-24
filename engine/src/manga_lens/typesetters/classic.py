@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .. import fingerprint as _fp
+from .. import languages
 from ..errors import MangaLensError
 from ..languages import Language
 from ..languages.es import LANGUAGE as SPANISH
@@ -53,23 +54,29 @@ class ClassicTypesetter:
     def __init__(self, config: TypesetterConfig | None = None, language: Language = SPANISH):
         self.config = config or TypesetterConfig()
         self.language = language
-        self._states: list[FontState] = []
+        self._by_language: dict[str, list[FontState]] = {}
         self.report: list[BlockReport] = []
 
     @property
     def fingerprint(self) -> str:
         return _fp.fingerprint((self.config, self.language.code), fonts, fitting, hyphenation, regions,
-                               sys.modules[type(self.language).__module__], sys.modules[__name__])
+                               *languages.modules(self.language), sys.modules[__name__])
 
     def load(self) -> None:
-        self._states = resolve_fonts(self.config, self.language)
-        for state in self._states:
-            missing = state.missing_glyphs()
-            if missing:
-                log.warning("font %s cannot draw %r; those characters are replaced", state.name, missing)
+        self._fonts(self.language)
+
+    def _fonts(self, language: Language) -> list[FontState]:
+        """Candidate fonts to letter ``language``, looked up the first time it is asked for."""
+        if language.code not in self._by_language:
+            states = resolve_fonts(self.config, language)
+            for state in states:
+                if missing := state.missing_glyphs():
+                    log.warning("font %s cannot draw %r; those characters are replaced", state.name, missing)
+            self._by_language[language.code] = states
+        return self._by_language[language.code]
 
     def close(self) -> None:
-        self._states = []
+        self._by_language = {}
 
     def diagnose(self) -> list[Check]:
         try:
@@ -84,21 +91,20 @@ class ClassicTypesetter:
 
     @property
     def font_path(self) -> str | None:
-        return self._states[0].path if self._states else None
+        states = self._by_language.get(self.language.code)
+        return states[0].path if states else None
 
-    def compose(self, clean: np.ndarray, blocks: list[Block]) -> TypesetResult:
-        image, self.report = self.compose_with_report(clean, blocks)
+    def compose(self, clean: np.ndarray, blocks: list[Block], language: Language | None = None) -> TypesetResult:
+        image, self.report = self.compose_with_report(clean, blocks, language)
         active = [r for r in self.report if not r.omitted]
         return TypesetResult(image, sum(1 for r in active if r.overflowed),
                              sum(1 for r in active if r.reduced), 1)
 
-    def compose_with_report(self, clean: np.ndarray, blocks: list[Block]):
-        if not self._states:
-            self.load()
+    def compose_with_report(self, clean: np.ndarray, blocks: list[Block], language: Language | None = None):
         active_idx = [i for i, b in enumerate(blocks) if (b.target or "").split()]
         ctx = prepare_page(clean, blocks, active_idx)
         best = None
-        for font in self._states:
+        for font in self._fonts(language or self.language):
             res = self._compose(font, clean, blocks, active_idx, ctx)
             if best is None or res[2][:2] < best[2][:2] or (
                     res[2][:2] == best[2][:2] and res[2][2] < 1.1 * best[2][2]):

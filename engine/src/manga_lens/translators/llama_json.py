@@ -10,9 +10,10 @@ import threading
 import time
 import urllib.error
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from .. import fingerprint as _fp
+from .. import languages
 from ..errors import ConfigError, TranslatorUnavailable
 from ..languages import Language, prompt_notes
 from ..languages.es import LANGUAGE as SPANISH
@@ -21,7 +22,7 @@ from ..runtime.llama_server import NO_WINDOW, HttpLlamaClient, LlamaServer, Llam
 from ..types import FAIL, OK, Cancelled, Check, Context
 from . import prompts, text
 from .prompts import GLOSSARY_HEADER, TEMPLATES, PromptVariant, instruction_for
-from .text import RE_CJK, clean_input, estimate_tokens, is_translatable, normalize, similarity
+from .text import RE_CJK, clean_input, estimate_tokens, is_translatable, mentions, normalize, sentence_case, similarity
 
 log = logging.getLogger("manga_lens.translator")
 TOO_LONG = "too_long"        # the prompt did not fit the model's context window
@@ -29,7 +30,7 @@ TOO_LONG = "too_long"        # the prompt did not fit the model's context window
 
 @dataclass
 class TranslatorOptions:
-    prompt: str = "base"          # "base" or "natural"; `instruction` overrides it
+    prompt: str = "base"          # "base", "natural" or "manga"; `instruction` overrides it
     instruction: str = ""
     temperature: float = 0.0
     context_pages: int = 0        # earlier pages shown to the model (0 = none; the glossary still applies)
@@ -48,11 +49,10 @@ class TranslatorOptions:
     api_key: str = ""
 
 
-def variant_from(options: TranslatorOptions, language: Language) -> PromptVariant:
-    instruction = options.instruction or instruction_for(options.prompt, language.name, prompt_notes(language))
-    if instruction is None:
+def variant_from(options: TranslatorOptions) -> PromptVariant:
+    if not options.instruction and options.prompt not in TEMPLATES:
         raise ConfigError(f"unknown prompt {options.prompt!r}; use one of {', '.join(TEMPLATES)} or set `instruction`")
-    return PromptVariant(options.prompt if not options.instruction else "custom", instruction, options.temperature,
+    return PromptVariant(options.prompt if not options.instruction else "custom", options.instruction, options.temperature,
                          options.context_pages, options.glossary, options.seed, options.max_text)
 
 
@@ -67,11 +67,7 @@ class LlamaJsonTranslator:
                  page_timeout: float = 25.0, language: Language = SPANISH) -> None:
         self.server = server
         self.language = language
-        variant = variant or PromptVariant()
-        if not variant.instruction:
-            variant = replace(variant, instruction=instruction_for(variant.name, language.name, prompt_notes(language))
-                              or instruction_for("base", language.name))
-        self.v = variant
+        self.v = variant or PromptVariant()
         self.context_tokens = context_tokens
         self.timeout = timeout
         self.page_timeout = page_timeout
@@ -80,12 +76,20 @@ class LlamaJsonTranslator:
         self.model_id = model_id
         self.owns_server = owns_server
         self._lock = threading.Lock()
+        self._language = language            # of the page being translated (set under the lock)
+        self._instruction = ""
         self.stats = {"requests": 0, "page_retries": 0, "single": 0, "empty": 0}
 
     @property
     def fingerprint(self) -> str:
         return _fp.fingerprint((self.model_id, self.v, self.context_tokens, self.language.code), prompts, text,
-                               sys.modules[type(self.language).__module__], sys.modules[__name__])
+                               *languages.modules(self.language), sys.modules[__name__])
+
+    def instruction(self, language: Language, source: str) -> str:
+        """The system prompt to translate a page written in ``source``; a custom `instruction` is used as it is."""
+        notes = prompt_notes(language, source)
+        return (self.v.instruction or instruction_for(self.v.name, language.name, notes, source)
+                or instruction_for("base", language.name))
 
     def load(self) -> None:
         if self.owns_server:
@@ -127,11 +131,13 @@ class LlamaJsonTranslator:
         with self._lock:
             self._deadline = time.monotonic() + self.page_timeout
             self._cancelled = context.cancelled
+            self._language = languages.get(context.target) if context.target else self.language
+            self._instruction = self.instruction(self._language, context.source)
             return self._translate(texts, context, result)
 
     def _translate(self, texts, context, result):
         variant = self.v
-        cleaned = [clean_input(t, variant.max_text) if isinstance(t, str) else "" for t in texts]
+        cleaned = [sentence_case(clean_input(t, variant.max_text), context.source) if isinstance(t, str) else "" for t in texts]
         idx = [position for position, t in enumerate(cleaned) if is_translatable(t)]
         if not idx:
             return result
@@ -165,8 +171,8 @@ class LlamaJsonTranslator:
                 if not accepted[index]:
                     self.stats["empty"] += 1
         for index, position in enumerate(idx):
-            text = self.language.postprocess(accepted[index] or "")
-            if text == source[index]:
+            text = self._language.postprocess(accepted[index] or "")
+            if text.casefold() == source[index].casefold():
                 text = ""
             result[position] = text
         return result
@@ -188,16 +194,16 @@ class LlamaJsonTranslator:
         found = {}
         for key, value in context.glossary.items():
             term, rendering = clean_input(str(key), 40), clean_input(str(value), 60)
-            if term and rendering and term in everything:
+            if term and rendering and mentions(everything, term):
                 found[term] = rendering
             if len(found) >= 20:
                 break
         return found
 
     def _messages(self, source, ctx_pages, gloss):
-        system = self.v.instruction
+        system = self._instruction
         if gloss:
-            system += "\n" + GLOSSARY_HEADER.format(language=self.language.name) + "\n" + "\n".join(
+            system += "\n" + GLOSSARY_HEADER.format(language=self._language.name) + "\n" + "\n".join(
                 f"{key} = {rendering}" for key, rendering in gloss.items())
         messages = [{"role": "system", "content": system}]
         for page in ctx_pages:
@@ -354,7 +360,7 @@ def keys_for(n: int) -> list[str]:
 
 def create(ctx: BuildContext) -> LlamaJsonTranslator:
     options = ctx.parse_options(TranslatorOptions)
-    variant = variant_from(options, ctx.language)
+    variant = variant_from(options)
     if options.url:
         server = HttpLlamaClient(options.url, options.api_key or "x")
         return LlamaJsonTranslator(server, variant, options.context_size, options.timeout,

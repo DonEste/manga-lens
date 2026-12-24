@@ -96,8 +96,9 @@ class Typesetter(Stage):
         self.ev, self.seen = events, None
         self.result = None
 
-    def compose(self, clean, blocks):
+    def compose(self, clean, blocks, language=None):
         self.ev.append("compose")
+        self.language = language
         self.seen = (clean.copy(), [b.target for b in blocks])
         return self.result or TypesetResult(clean.copy())
 
@@ -209,6 +210,30 @@ class TestPipeline(unittest.TestCase):
         m.process(image(), ctx, lambda: False)
         self.assertEqual(m.translator.received[1].pages, ctx.pages)
         self.assertEqual(m.translator.received[1].glossary, {"あ": "Aa"})
+
+    def test_the_source_language_is_detected_and_the_target_reaches_translator_and_typesetter(self):
+        m, _ = engine()
+        m.process(image(), Context(target="de"), lambda: False)
+        context = m.translator.received[1]
+        self.assertEqual((context.source, context.target), ("ja", "de"))
+        self.assertEqual(m.typesetter.language.code, "de")
+        m.process(image(), Context(), lambda: False)              # none asked for: the configured one
+        self.assertEqual((m.translator.received[1].target, m.typesetter.language.code), ("es", "es"))
+
+    def test_a_page_already_in_the_target_language_is_left_alone(self):
+        texts = ("¿Dónde está el jefe?", "No lo sé, pero ya viene.", "¡Vamos!")
+        m, ev = engine(texts)
+        out, _ = m.process(image(), Context(target="es"), lambda: False)
+        self.assertTrue(np.array_equal(out, image()))
+        self.assertNotIn("translate", ev)
+        m.process(image(), Context(target="de"), lambda: False)
+        self.assertEqual(m.translator.received[0], list(texts))
+        self.assertEqual(m.translator.received[1].source, "es")
+
+    def test_only_the_foreign_text_of_a_mixed_page_is_translated(self):
+        m, _ = engine(("Where is the boss?", "I don't know, but he is coming.", "立入禁止"))
+        m.process(image(), Context(target="en"), lambda: False)
+        self.assertEqual(m.translator.received[0], ["立入禁止"])
 
     def test_version_depends_on_stage_fingerprints_and_settings(self):
         a, _ = engine()

@@ -19,4 +19,4 @@ def build_pipeline(config: Config, manifest: Manifest | None = None, store: Mode
     stages = {name: registry.build(name, cfg.adapter, cfg.model, cfg.options, manifest, store, language)
               for name, cfg in config.stages().items()}
     return Pipeline(stages["detector"], stages["reader"], stages["translator"], stages["eraser"],
-                    stages["typesetter"], config.pipeline)
+                    stages["typesetter"], config.pipeline, language)

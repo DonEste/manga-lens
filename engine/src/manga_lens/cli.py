@@ -168,11 +168,11 @@ def _mb(n: int) -> str:
 
 
 def cmd_setup(a: argparse.Namespace) -> int:
-    from . import installer
+    from . import doctor, installer
     from .factory import build_pipeline
     config = _load_config(a.config)
     manifest, store = load_manifest(), ModelStore()
-    wanted_models = {c.model for c in config.stages().values() if c.model}
+    wanted_models = doctor.wanted_models(config, manifest, store)
     wanted_models |= {profiles.model_of(p) for p in a.profile or ()}
     keys = sorted(manifest.models) if a.all else sorted(wanted_models)
     plan = installer.plan_models(manifest, store, keys)

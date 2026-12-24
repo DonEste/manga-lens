@@ -33,7 +33,10 @@ def check_gpu() -> list[Check]:
 
 
 def check_models(manifest: Manifest, store: ModelStore, config: Config, verify: bool = False) -> list[Check]:
-    wanted = {cfg.model for cfg in config.stages().values() if cfg.model}
+    try:
+        wanted = wanted_models(config, manifest, store)
+    except MangaLensError:                       # reported by check_stages
+        wanted = {cfg.model for cfg in config.stages().values() if cfg.model}
     out = []
     for key in sorted(wanted):
         try:
@@ -52,6 +55,17 @@ def check_models(manifest: Manifest, store: ModelStore, config: Config, verify: 
                 continue
         out.append(Check(f"model {key}", OK, str(folder)))
     return out
+
+
+def wanted_models(config: Config, manifest: Manifest, store: ModelStore) -> set[str]:
+    """Every model the configured pipeline uses: the ``model`` of each stage and the stages' ``extra_models``."""
+    from .factory import build_pipeline
+    pipeline = build_pipeline(config, manifest, store)
+    try:
+        extra = {key for stage in pipeline.stages.values() for key in getattr(stage, "extra_models", ())}
+    finally:
+        pipeline.close()
+    return {cfg.model for cfg in config.stages().values() if cfg.model} | extra
 
 
 def check_stages(config: Config, manifest: Manifest, store: ModelStore) -> list[Check]:
