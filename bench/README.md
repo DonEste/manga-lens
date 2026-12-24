@@ -10,6 +10,8 @@ Run them with the engine's virtual environment (`engine/.venv`), from the reposi
 engine\.venv\Scripts\python.exe bench\fetch_pages.py                       # once: pages and annotation, ~3.5 MB
 engine\.venv\Scripts\python.exe bench\ocr_eval.py --name current           # detection recall and reading CER
 engine\.venv\Scripts\python.exe bench\translate_eval.py --gguf MODEL.gguf --name mymodel --prompt manga
+engine\.venv\Scripts\python.exe bench\ocr_languages_eval.py --name current  # reading in six languages
+engine\.venv\Scripts\python.exe bench\translate_languages_eval.py --gguf MODEL.gguf --name mymodel --prompt manga
 engine\.venv\Scripts\python.exe bench\pipeline_eval.py --name default      # seconds per page, peak VRAM, images
 engine\.venv\Scripts\python.exe bench\font_sheet.py fonts.png "Bahnschrift=C:/Windows/Fonts/bahnschrift.ttf"
 ```
@@ -20,6 +22,8 @@ Results go to `bench/data/results/` (not committed). Set `MANGA_LENS_BENCH_DATA`
 |---|---|
 | `ocr_eval.py` | Detection recall (IoU ≥ 0.3 with the gold box) and character error rate of the reader |
 | `translate_eval.py` | chrF of a translation model on the gold Japanese, against `references/es.json` |
+| `ocr_languages_eval.py` | Character error rate on comic lines lettered in English, Spanish, Portuguese, German, French and Italian |
+| `translate_languages_eval.py` | chrF between those six languages (30 pairs), Japanese to English and English to Spanish |
 | `pipeline_eval.py` | The full pipeline: time per page, peak video memory, translated pages |
 | `font_sheet.py` | The same lines lettered with several fonts |
 | `test_common.py` | Unit tests of the metrics (`python -m unittest discover -s bench`) |
